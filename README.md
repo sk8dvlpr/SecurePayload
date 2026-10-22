@@ -5,11 +5,13 @@
 > Tandatangani (HMAC-SHA256), enkripsi (AEAD XChaCha20-Poly1305), dan lindungi request dari serangan replay — semuanya lewat satu class inti.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/sk8dvlpr/securepayload/ci.yml?branch=main&label=CI&style=flat-square)]()
-[![PHP Version](https://img.shields.io/badge/php-%E2%89%A5%208.0-blue?style=flat-square)]()
+[![PHP Version](https://img.shields.io/badge/php-%E2%89%A5%208.3-blue?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)]()
 [![Packagist Version](https://img.shields.io/packagist/v/sk8dvlpr/securepayload.svg?style=flat-square)](https://packagist.org/packages/sk8dvlpr/securepayload)
 
-**SecurePayload** adalah library PHP 8.0+ yang *framework-agnostic* untuk mengamankan pertukaran data lewat HTTP. Satu class `SecurePayload` berperan sebagai **kedua sisi** sekaligus — sisi *client* (membangun, menandatangani, mengenkripsi request) dan sisi *server* (memverifikasi, mendekripsi request) — tergantung method mana yang Anda panggil. Dilengkapi subsistem **KMS** untuk manajemen kunci per-client dan *key-wrapping*.
+**SecurePayload** adalah library PHP 8.3+ yang *framework-agnostic* untuk mengamankan pertukaran data lewat HTTP. Satu class `SecurePayload` berperan sebagai **kedua sisi** sekaligus — sisi *client* (membangun, menandatangani, mengenkripsi request) dan sisi *server* (memverifikasi, mendekripsi request) — tergantung method mana yang Anda panggil. Dilengkapi subsistem **KMS** untuk manajemen kunci per-client dan *key-wrapping*.
+
+> **Minimum PHP: 8.3** — PHP 8.3 adalah versi minimal yang didukung; cek status dukungan resmi di <https://www.php.net/supported-versions.php>. CI dijalankan pada PHP 8.3, 8.4, dan 8.5 (plus `nightly`, non-blocking).
 
 📚 **User Guide (UI bilingual ID/EN):** folder [`guide/`](guide/) — situs statis siap GitHub Pages. Build: `python guide/tools/generate.py` (output `guide/dist/`). Pratinjau: `cd guide && npx serve dist`. Draf workflow: `guide/.github-workflow-draft/deploy.yml`.
 
@@ -66,7 +68,7 @@ SecurePayload mengatasi ketiganya dengan menyisipkan sekumpulan header keamanan 
 - **Aman secara default** — semua perbandingan rahasia memakai `hash_equals` (konstan-waktu), mode `both` tidak bisa di-*downgrade* diam-diam menjadi HMAC-only, dan nonce AEAD diturunkan terikat pada konteks request (mencegah *nonce relocation*).
 - **Validasi kunci ketat** — HMAC secret minimal 32 karakter, kunci AEAD wajib tepat 32 byte.
 - **Siap produksi multi-server** — titik ekstensi `replayStore` memungkinkan cache nonce terpusat (Redis/Memcached).
-- **Kompatibel PHP 8.0–8.3**, `declare(strict_types=1)`, dan lolos PHPStan level 5.
+- **Kompatibel PHP 8.3–8.5** (minimum 8.3; CI juga lolos `nightly` non-blocking), `declare(strict_types=1)`, dan lolos PHPStan level 5.
 - **Pesan error terstruktur** — `SecurePayloadException` membawa kode HTTP (400/401/422/500) dan `context` untuk debugging.
 
 ---
