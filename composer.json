@@ -10,12 +10,12 @@
     }
   ],
   "require": {
-    "php": ">=8.0",
+    "php": "^8.3",
     "ext-json": "*",
-    "ext-hash": "*"
+    "ext-hash": "*",
+    "ext-sodium": "*"
   },
   "suggest": {
-    "ext-sodium": "Required for AEAD (XChaCha20-Poly1305) mode",
     "ext-curl": "Required for default CurlTransport fallback in send()/sendFile()",
     "psr/http-client": "Required for SecurePayload\\Http\\Psr18Transport",
     "psr/http-factory": "Required for SecurePayload\\Http\\Psr18Transport",
@@ -47,11 +47,12 @@
   },
   "scripts": {
     "test": "vendor/bin/phpunit",
-    "stan": "vendor/bin/phpstan analyse -c phpstan.neon"
+    "stan": "vendor/bin/phpstan analyse -c phpstan.neon",
+    "lint": "find src -name '*.php' -print0 | xargs -0 -n1 php -l"
   },
   "config": {
     "platform": {
-      "php": "8.0.28"
+      "php": "8.3.0"
     }
   }
 }
