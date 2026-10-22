@@ -3,3 +3,5 @@ parameters:
   paths:
     - src
   treatPhpDocTypesAsCertain: false
+  # Target minimum PHP: 8.3 (dari config.platform composer.json; eksplisit agar tidak bergantung auto-infer)
+  phpVersion: 80300
