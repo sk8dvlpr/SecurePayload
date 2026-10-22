@@ -4,6 +4,7 @@
     colors="true"
     stopOnFailure="false"
     failOnWarning="false"
+    convertDeprecationsToExceptions="true"
 >
   <testsuites>
     <testsuite name="Unit">
