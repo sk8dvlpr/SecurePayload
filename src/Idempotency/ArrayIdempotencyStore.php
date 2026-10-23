@@ -18,6 +18,7 @@ final class ArrayIdempotencyStore implements IdempotencyStoreInterface
     /** @var array<string,array{expiresAt:int,result:array<string,mixed>}> Map kunci → entri; expiresAt 0 = tanpa batas. */
     private array $items = [];
 
+    #[\Override]
     public function get(string $key): ?array
     {
         if (!isset($this->items[$key])) {
@@ -31,6 +32,7 @@ final class ArrayIdempotencyStore implements IdempotencyStoreInterface
         return $entry['result'];
     }
 
+    #[\Override]
     public function set(string $key, array $result, int $ttl): void
     {
         $this->items[$key] = [

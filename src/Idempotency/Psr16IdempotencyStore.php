@@ -22,10 +22,10 @@ use Throwable;
 final class Psr16IdempotencyStore implements IdempotencyStoreInterface
 {
     /** Prefiks namespace bawaan untuk semua kunci cache. */
-    public const DEFAULT_PREFIX = 'sp-idem-';
+    public const string DEFAULT_PREFIX = 'sp-idem-';
 
-    private CacheInterface $cache;
-    private string $prefix;
+    private readonly CacheInterface $cache;
+    private readonly string $prefix;
 
     /**
      * @param CacheInterface $cache Backend cache PSR-16.
@@ -43,6 +43,7 @@ final class Psr16IdempotencyStore implements IdempotencyStoreInterface
     /**
      * Ambil hasil eksekusi tersimpan. Nilai korup/non-array dianggap miss.
      */
+    #[\Override]
     public function get(string $key): ?array
     {
         try {
@@ -60,6 +61,7 @@ final class Psr16IdempotencyStore implements IdempotencyStoreInterface
      * menurut semantik PSR-16). Kegagalan backend ditelan: idempotensi adalah
      * optimalisasi keandalan — request utama tetap berjalan tanpanya.
      */
+    #[\Override]
     public function set(string $key, array $result, int $ttl): void
     {
         try {
