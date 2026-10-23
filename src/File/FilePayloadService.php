@@ -120,7 +120,7 @@ final class FilePayloadService
         }
 
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-        $extErr = FileValidation::fileExtensionError($ext, $constraints);
+        $extErr = FileValidation::fileExtensionError($ext, $constraints, $name);
         if ($extErr !== null) {
             return ['ok' => false, 'status' => $extErr[0], 'error' => $extErr[1], 'file' => null, 'data' => $data];
         }

@@ -63,10 +63,16 @@ final class FileValidation
     /**
      * Validasi ekstensi terhadap allow-list & block-list (logika `block_dangerous`).
      *
+     * FILE-03: bila $name nama file lengkap disediakan, SEMUA segmen ekstensi
+     * di tengah ikut dicek terhadap daftar berbahaya — `evil.php.jpg` tidak
+     * lagi lolos hanya karena ekstensi terakhirnya `jpg`.
+     *
      * @param array<string,mixed> $constraints
+     * @param string|null $name Nama file lengkap (opsional, sudah disanitasi) untuk
+     *        guard double-extension.
      * @return array{0:int,1:string}|null Tuple [status, pesan error] atau null bila lolos.
      */
-    public static function fileExtensionError(string $ext, array $constraints): ?array
+    public static function fileExtensionError(string $ext, array $constraints, ?string $name = null): ?array
     {
         $blockVal = $constraints['block_dangerous'] ?? true;
         $dangerous = self::dangerousExtList();
@@ -87,6 +93,19 @@ final class FileValidation
         $dangerous = array_map('strtolower', $dangerous);
         if ($shouldBlock && in_array($ext, $dangerous, true)) {
             return [422, "Ekstensi file berbahaya dideteksi (.$ext)"];
+        }
+
+        // FILE-03: guard double-extension — segmen mana pun sebelum ekstensi
+        // terakhir yang masuk daftar berbahaya ditolak.
+        if ($shouldBlock && is_string($name) && $name !== '') {
+            $pieces = explode('.', $name);
+            $segments = array_slice($pieces, 0, max(0, count($pieces) - 1));
+            foreach ($segments as $segment) {
+                $segment = strtolower($segment);
+                if ($segment !== '' && in_array($segment, $dangerous, true)) {
+                    return [422, "Ekstensi file berbahaya dideteksi dalam nama (.$segment)"];
+                }
+            }
         }
 
         $allowedExts = $constraints['allowed_exts'] ?? [];
