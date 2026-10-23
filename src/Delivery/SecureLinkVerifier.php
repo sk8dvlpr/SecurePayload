@@ -28,16 +28,16 @@ final class SecureLinkVerifier
      * Nama event keamanan. Nilai string disalin literal agar modul ini
      * standalone; test unit menjaga kesetaraannya dengan konstanta facade.
      */
-    private const EVENT_FILE_ACCESSED = 'file_accessed';
-    private const EVENT_FILE_ACCESS_DENIED = 'file_access_denied';
+    private const string EVENT_FILE_ACCESSED = 'file_accessed';
+    private const string EVENT_FILE_ACCESS_DENIED = 'file_access_denied';
 
     /** Panjang minimum HMAC secret (byte), konsisten dengan SecurePayloadConfig. */
-    private const MIN_SECRET_LENGTH = 32;
+    private const int MIN_SECRET_LENGTH = 32;
 
     /** Prefix cache key anti-replay single-use; sisanya sha256 hex dari jti. */
-    private const REPLAY_KEY_PREFIX = 'sp-link:';
+    private const string REPLAY_KEY_PREFIX = 'sp-link:';
 
-    private string $hmacSecret;
+    private readonly string $hmacSecret;
 
     /** @var callable|null fn(string $cacheKey, int $ttl): bool — WAJIB untuk token single-use */
     private $replayStore;
@@ -45,7 +45,7 @@ final class SecureLinkVerifier
     /** @var callable callable():int */
     private $clock;
 
-    private EventEmitter $events;
+    private readonly EventEmitter $events;
 
     /**
      * @param string        $hmacSecret  Secret HMAC yang sama dengan Issuer (minimal 32 karakter).
@@ -58,7 +58,7 @@ final class SecureLinkVerifier
      *
      * @throws SecurePayloadException BAD_REQUEST bila secret terlalu pendek atau opts tidak valid.
      */
-    public function __construct(string $hmacSecret, ?callable $replayStore = null, array $opts = [])
+    public function __construct(#[\SensitiveParameter] string $hmacSecret, ?callable $replayStore = null, array $opts = [])
     {
         if (strlen($hmacSecret) < self::MIN_SECRET_LENGTH) {
             throw new SecurePayloadException(
