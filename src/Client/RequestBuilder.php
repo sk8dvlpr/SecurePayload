@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SecurePayload\Client;
 
-use SecurePayload\Compression\PayloadCompressor;
+use SensitiveParameter;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Internal\SecurePayloadConfig;
 use SecurePayload\Protocol\Aead;
@@ -32,7 +32,7 @@ final class RequestBuilder
      *
      * @throws SecurePayloadException Jika parameter salah atau enkripsi gagal
      */
-    public function buildHeadersAndBody(string $url, string $method, array $payload, array $extraHeaders = []): array
+    public function buildHeadersAndBody(string $url, string $method, #[SensitiveParameter] array $payload, array $extraHeaders = []): array
     {
         // Validasi kebutuhan kredensial dasar
         if (($this->config->getClientId() ?? '') === '' || ($this->config->getKeyId() ?? '') === '') {
