@@ -288,7 +288,7 @@ final class SecurePayload
             $data = $this->verifyOrThrow($headers, $rawBody, $method, $path, $query);
             return ['ok' => true] + $data;
         } catch (SecurePayloadException $e) {
-            return [
+            $result = [
                 'ok' => false,
                 'status' => $e->getCode() ?: SecurePayloadException::BAD_REQUEST,
                 'error' => $e->getMessage(),
@@ -297,6 +297,12 @@ final class SecurePayload
                 'bodyPlain' => '',
                 'json' => null,
             ];
+            // Opsi debugContext=false (SEC-05): kunci 'debug' dihilangkan agar
+            // konteks internal tidak diekspos pada respons verify.
+            if (!$this->config->getDebugContext()) {
+                unset($result['debug']);
+            }
+            return $result;
         }
     }
 
@@ -496,7 +502,7 @@ final class SecurePayload
             $data = $this->verifyResponseOrThrow($headers, $rawBody, $reqNonceB64);
             return ['ok' => true] + $data;
         } catch (SecurePayloadException $e) {
-            return [
+            $result = [
                 'ok' => false,
                 'status' => $e->getCode() ?: SecurePayloadException::BAD_REQUEST,
                 'error' => $e->getMessage(),
@@ -505,6 +511,12 @@ final class SecurePayload
                 'bodyPlain' => '',
                 'json' => null,
             ];
+            // Opsi debugContext=false (SEC-05): kunci 'debug' dihilangkan agar
+            // konteks internal tidak diekspos pada respons verifyResponse.
+            if (!$this->config->getDebugContext()) {
+                unset($result['debug']);
+            }
+            return $result;
         }
     }
 

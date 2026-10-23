@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Security
+- **SEC-05 `debugContext` option:** hasil `verify()`/`verifyResponse()` yang gagal tidak lagi selalu membawa konteks internal — opsi `debugContext` (bool, **default `true`** demi backward compatibility) menghilangkan kunci `'debug'` pada respons fail bila diset `false`. Gunakan `debugContext: false` pada produksi agar konteks exception tidak diekspos; default `true` mempertahankan perilaku lama.
 
 ## [3.2.1] - 2026-10-01
 ### Security

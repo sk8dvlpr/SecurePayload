@@ -87,6 +87,14 @@ final class SecurePayloadConfig
     private readonly int $gcProbability;
 
     /**
+     * @var bool Opsi server: sertakan kunci 'debug' (konteks exception) pada
+     * hasil verify()/verifyResponse() yang gagal. Default true demi backward
+     * compatibility; matikan pada produksi agar konteks internal tidak bocor.
+     * (SEC-05)
+     */
+    private readonly bool $debugContext;
+
+    /**
      * @var list<string> Nama header kritikal yang nilainya diikat ke AAD AEAD
      */
     private array $bindHeaders;
@@ -201,6 +209,9 @@ final class SecurePayloadConfig
                 SecurePayloadException::BAD_REQUEST
             );
         }
+        // Konteks debug pada hasil verify/verifyResponse gagal — default true
+        // demi BC; opsi produksi `debugContext=false` menghilangkan kunci 'debug'.
+        $this->debugContext = !array_key_exists('debugContext', $opts) || (bool) $opts['debugContext'];
         $this->maxBodyBytes = isset($opts['maxBodyBytes']) ? (int) $opts['maxBodyBytes'] : 1048576;
         $this->maxHeaderBytes = isset($opts['maxHeaderBytes']) ? (int) $opts['maxHeaderBytes'] : 65536;
         $this->maxQueryParams = isset($opts['maxQueryParams']) ? (int) $opts['maxQueryParams'] : 100;
@@ -434,6 +445,12 @@ final class SecurePayloadConfig
     public function getGcProbability(): int
     {
         return $this->gcProbability;
+    }
+
+    /** Apakah kunci 'debug' disertakan pada hasil verify()/verifyResponse() yang gagal (default true). */
+    public function getDebugContext(): bool
+    {
+        return $this->debugContext;
     }
 
     public function getMaxBodyBytes(): int
