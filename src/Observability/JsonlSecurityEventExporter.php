@@ -30,9 +30,9 @@ namespace SecurePayload\Observability;
  */
 final class JsonlSecurityEventExporter
 {
-    private string $path;
-    private int $maxSizeBytes;
-    private int $maxFiles;
+    private readonly string $path;
+    private readonly int $maxSizeBytes;
+    private readonly int $maxFiles;
 
     /** @var callable Penghasil timestamp unix; default time() (injectable untuk test) */
     private $clock;

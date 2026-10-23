@@ -20,9 +20,9 @@ final class OpenTelemetrySecurityExporter
     /** @var object|null Tracer compatible OpenTelemetry (TracerInterface) */
     private $tracer;
 
-    private bool $includeClientId;
-    private bool $includeKeyId;
-    private string $spanName;
+    private readonly bool $includeClientId;
+    private readonly bool $includeKeyId;
+    private readonly string $spanName;
 
     /**
      * @param array<string,mixed> $opts

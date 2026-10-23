@@ -16,9 +16,9 @@ use SecurePayload\SecurePayload;
  */
 final class PrometheusSecurityExporter
 {
-    private string $namespace;
-    private bool $includeClientId;
-    private bool $includeKeyId;
+    private readonly string $namespace;
+    private readonly bool $includeClientId;
+    private readonly bool $includeKeyId;
 
     /** @var array<string,int> key = serialized label set */
     private array $counters = [];
