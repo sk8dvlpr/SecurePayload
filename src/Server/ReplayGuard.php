@@ -62,6 +62,16 @@ final class ReplayGuard
 
         // Kita menggunakan file sebagai flag. Jika file ada dan umur < TTL, maka replay.
         // Fail-closed: kegagalan fopen/flock → SERVER_ERROR (bukan lewati proteksi).
+        // TOLAK symlink di shared temp dir untuk mencegah symlink-based attacks
+        // (file yang menunjuk ke file lain di direktori temp bersama).
+        if (is_link($f)) {
+            $this->config->emitEvent(SecurePayload::EVENT_REPLAY_DETECTED, ['clientId' => $cid, 'keyId' => $kid, 'source' => 'symlink']);
+            throw new SecurePayloadException(
+                'File nonce replay adalah symlink — potensi serangan di shared temp dir',
+                SecurePayloadException::SERVER_ERROR,
+                ['cacheKey' => $cacheKey]
+            );
+        }
 
         if (file_exists($f)) {
             $mtime = filemtime($f);
