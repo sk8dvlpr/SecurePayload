@@ -24,7 +24,7 @@ use PDOException;
 final class DoctorChecks
 {
     /** Batas jumlah baris yang dilaporkan satu-per-satu pada check retention. */
-    private const RETENTION_MAX_ROWS = 5;
+    private const int RETENTION_MAX_ROWS = 5;
 
     /**
      * Jalankan seluruh check.

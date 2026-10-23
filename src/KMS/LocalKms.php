@@ -4,15 +4,16 @@ declare(strict_types=1);
 namespace SecurePayload\KMS;
 
 use RuntimeException;
+use Override;
+use SensitiveParameter;
 
 final class LocalKms implements Kms
 {
-    /** @var array<string,string> map kekId => raw 32-byte key */
-    private array $keks;
-
-    private function __construct(array $keksRawBytes)
+    /**
+     * @param array<string,string> $keks map kekId => raw 32-byte key
+     */
+    private function __construct(#[SensitiveParameter] private readonly array $keks)
     {
-        $this->keks = $keksRawBytes;
     }
 
     public static function fromEnv(): self
@@ -31,7 +32,8 @@ final class LocalKms implements Kms
         return new self($out);
     }
 
-    public function wrap(string $kekId, string $plaintext, array $aad): string
+    #[\Override]
+    public function wrap(string $kekId, #[SensitiveParameter] string $plaintext, array $aad): string
     {
         if (!extension_loaded('sodium')) throw new RuntimeException('libsodium extension required');
         $key = $this->keks[$kekId] ?? null;
@@ -44,7 +46,8 @@ final class LocalKms implements Kms
         return base64_encode($nonce . $ct);
     }
 
-    public function unwrap(string $kekId, string $blobB64, array $aad): string
+    #[\Override]
+    public function unwrap(string $kekId, #[SensitiveParameter] string $blobB64, array $aad): string
     {
         if (!extension_loaded('sodium')) throw new RuntimeException('libsodium extension required');
         $key = $this->keks[$kekId] ?? null;

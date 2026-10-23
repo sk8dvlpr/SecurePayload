@@ -5,6 +5,7 @@ namespace SecurePayload\KMS;
 
 use PDO;
 use RuntimeException;
+use Override;
 
 /**
  * DbKeyProvider
@@ -27,27 +28,27 @@ use RuntimeException;
  */
 final class DbKeyProvider implements SecureKeyProvider
 {
-    private PDO $pdo;
-    private string $table;
-    private string $colClient;
-    private string $colKey;
-    private string $colHmac;
-    private string $colAeadB64;
-    private string $colWrapped;
-    private string $colKekId;
-    private string $colEd25519Pub;
-    private bool $useEd25519;
-    private string $colEd25519ServerSecret;
-    private string $colEd25519ServerPub;
-    private bool $useEd25519Server;
-    private bool $useKeyLifecycle;
-    private string $colStatus;
-    private string $colValidUntil;
+    private readonly PDO $pdo;
+    private readonly string $table;
+    private readonly string $colClient;
+    private readonly string $colKey;
+    private readonly string $colHmac;
+    private readonly string $colAeadB64;
+    private readonly string $colWrapped;
+    private readonly string $colKekId;
+    private readonly string $colEd25519Pub;
+    private readonly bool $useEd25519;
+    private readonly string $colEd25519ServerSecret;
+    private readonly string $colEd25519ServerPub;
+    private readonly bool $useEd25519Server;
+    private readonly bool $useKeyLifecycle;
+    private readonly string $colStatus;
+    private readonly string $colValidUntil;
 
     /** @var callable */
     private $clock;
 
-    private ?Kms $kms;
+    private readonly ?Kms $kms;
 
     /**
      * @param PDO   $pdo  Koneksi database (harus sudah terkoneksi).
@@ -103,6 +104,7 @@ final class DbKeyProvider implements SecureKeyProvider
      * }
      * @throws RuntimeException Jika terjadi kesalahan query atau dekripsi KMS.
      */
+    #[\Override]
     public function load(string $clientId, string $keyId): array
     {
         $empty = [

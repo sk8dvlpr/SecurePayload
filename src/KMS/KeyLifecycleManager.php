@@ -48,28 +48,28 @@ use SecurePayload\SecurePayload;
  */
 final class KeyLifecycleManager
 {
-    private PDO $pdo;
-    private string $table;
-    private string $colClient;
-    private string $colKey;
-    private string $colHmac;
-    private string $colAeadB64;
-    private string $colWrapped;
-    private string $colKekId;
-    private string $colStatus;
-    private string $colValidUntil;
+    private readonly PDO $pdo;
+    private readonly string $table;
+    private readonly string $colClient;
+    private readonly string $colKey;
+    private readonly string $colHmac;
+    private readonly string $colAeadB64;
+    private readonly string $colWrapped;
+    private readonly string $colKekId;
+    private readonly string $colStatus;
+    private readonly string $colValidUntil;
 
     /**
      * Fitur destroy opsional (kolom destroy_after, lihat docs/migrations/002_key_destroy.sql).
      * Default false agar kompatibel dengan skema lama; scheduleDestroy()/destroyIfDue()
      * menolak bekerja ketika fitur ini tidak diaktifkan.
      */
-    private bool $useDestroyAfter;
-    private string $colDestroyAfter;
+    private readonly bool $useDestroyAfter;
+    private readonly string $colDestroyAfter;
 
     /** Replikasi opsi deriveKeys SecurePayloadConfig untuk rekonstruksi subkey AEAD arsip. */
-    private bool $deriveKeys;
-    private string $version;
+    private readonly bool $deriveKeys;
+    private readonly string $version;
 
     /** @var list<string> Nama header kritikal yang diikat AAD saat verifikasi asli. */
     private array $bindHeaders;
@@ -77,7 +77,7 @@ final class KeyLifecycleManager
     /** @var callable */
     private $clock;
 
-    private ?Kms $kms;
+    private readonly ?Kms $kms;
 
     /**
      * @param PDO      $pdo  Koneksi database (harus sudah terkoneksi).

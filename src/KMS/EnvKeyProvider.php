@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace SecurePayload\KMS;
 
 use SecurePayload\Exceptions\SecurePayloadException;
+use Override;
 
 /**
  * Penyedia kunci dari environment variable.
@@ -15,6 +16,7 @@ use SecurePayload\Exceptions\SecurePayloadException;
  */
 final class EnvKeyProvider implements SecureKeyProvider
 {
+    #[\Override]
     public function load(string $clientId, string $keyId): array
     {
         if (!$this->isSafeId($clientId) || !$this->isSafeId($keyId)) {
