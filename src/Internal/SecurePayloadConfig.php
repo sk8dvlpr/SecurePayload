@@ -308,7 +308,7 @@ final class SecurePayloadConfig
      *
      * @param array<string,mixed> $opts
      */
-    public static function fromOptions(array $opts): self
+    public static function fromOptions(#[\SensitiveParameter] array $opts): self
     {
         return new self($opts);
     }
