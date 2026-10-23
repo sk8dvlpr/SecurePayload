@@ -7,22 +7,19 @@ use SecurePayload\Exceptions\SecurePayloadException;
 
 final class CurlTransport implements HttpTransportInterface
 {
-    private int $timeout;
-    private int $connectTimeout;
-    private bool $requireHttps;
-
     /**
      * @param int  $timeout        CURLOPT_TIMEOUT (detik); 0 = tanpa batas (tidak disarankan).
      * @param int  $connectTimeout CURLOPT_CONNECTTIMEOUT (detik).
      * @param bool $requireHttps   Tolak skema non-https (default true).
      */
-    public function __construct(int $timeout = 30, int $connectTimeout = 10, bool $requireHttps = false)
-    {
-        $this->timeout = $timeout;
-        $this->connectTimeout = $connectTimeout;
-        $this->requireHttps = $requireHttps;
+    public function __construct(
+        private readonly int $timeout = 30,
+        private readonly int $connectTimeout = 10,
+        private readonly bool $requireHttps = false
+    ) {
     }
 
+    #[\Override]
     public function send(string $url, string $method, string $body, array $headers): array
     {
         if (!extension_loaded('curl')) {

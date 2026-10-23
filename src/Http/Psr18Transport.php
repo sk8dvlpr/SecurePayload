@@ -9,20 +9,14 @@ use Psr\Http\Message\StreamFactoryInterface;
 
 final class Psr18Transport implements HttpTransportInterface
 {
-    private ClientInterface $client;
-    private RequestFactoryInterface $requestFactory;
-    private StreamFactoryInterface $streamFactory;
-
     public function __construct(
-        ClientInterface $client,
-        RequestFactoryInterface $requestFactory,
-        StreamFactoryInterface $streamFactory
+        private readonly ClientInterface $client,
+        private readonly RequestFactoryInterface $requestFactory,
+        private readonly StreamFactoryInterface $streamFactory
     ) {
-        $this->client = $client;
-        $this->requestFactory = $requestFactory;
-        $this->streamFactory = $streamFactory;
     }
 
+    #[\Override]
     public function send(string $url, string $method, string $body, array $headers): array
     {
         $request = $this->requestFactory->createRequest(strtoupper($method), $url);
