@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SecurePayload\Response;
 
-use SecurePayload\Exceptions\SecurePayloadException;
+use SensitiveParameter;
 use SecurePayload\Internal\SecurePayloadConfig;
 use SecurePayload\Protocol\Aead;
 use SecurePayload\Protocol\Digest;
@@ -30,7 +30,7 @@ final class ResponseBuilder
      * @return array{0: array<string,string>, 1: string} Tuple [Headers response, Body string]
      * @throws SecurePayloadException Jika kredensial/kunci tidak tersedia atau enkripsi gagal.
      */
-    public function buildResponse(array $requestHeaders, array $payload): array
+    public function buildResponse(array $requestHeaders, #[SensitiveParameter] array $payload): array
     {
         // Normalisasi header request untuk pencarian case-insensitive.
         $H = [];
