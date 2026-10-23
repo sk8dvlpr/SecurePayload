@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SecurePayload\Internal;
 
+use SensitiveParameter;
+
 use SecurePayload\Crypto\PqSignerInterface;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Http\HttpTransportInterface;
@@ -17,42 +19,42 @@ use SecurePayload\SecurePayload;
 final class SecurePayloadConfig
 {
     /** @var 'hmac'|'aead'|'both' Mode keamanan yang digunakan */
-    private string $mode;
+    private readonly string $mode;
 
     /** @var 'hmac'|'ed25519'|'hybrid-mldsa44-ed25519' Algoritma tanda tangan untuk mode hmac/both */
-    private string $signAlg;
+    private readonly string $signAlg;
 
     /** @var string Versi protokol */
-    private string $version;
+    private readonly string $version;
 
-    private ?string $clientId;
-    private ?string $keyId;
-    private ?string $hmacSecretRaw;
-    private ?string $aeadKeyB64;
+    private readonly ?string $clientId;
+    private readonly ?string $keyId;
+    private readonly ?string $hmacSecretRaw;
+    private readonly ?string $aeadKeyB64;
 
     /** @var string|null Secret key Ed25519 (base64, 64 byte) untuk signing request di sisi client */
-    private ?string $ed25519SecretKeyB64;
+    private readonly ?string $ed25519SecretKeyB64;
 
     /** @var string|null Public key Ed25519 server (base64, 32 byte) untuk verifikasi response di sisi client */
-    private ?string $ed25519PublicKeyServerB64;
+    private readonly ?string $ed25519PublicKeyServerB64;
 
     /** @var string|null Secret key Ed25519 server (base64, 64 byte) untuk signing response di sisi server */
-    private ?string $ed25519SecretKeyServerB64;
+    private readonly ?string $ed25519SecretKeyServerB64;
 
     /** @var string|null Public key ML-DSA client (base64) untuk verifikasi request hybrid */
-    private ?string $mldsaPublicKeyB64;
+    private readonly ?string $mldsaPublicKeyB64;
 
     /** @var string|null Secret key ML-DSA client (base64) — disimpan untuk dokumentasi; signing via pqSigner */
-    private ?string $mldsaSecretKeyB64;
+    private readonly ?string $mldsaSecretKeyB64;
 
     /** @var string|null Public key ML-DSA server (base64) untuk verifikasi response hybrid */
-    private ?string $mldsaPublicKeyServerB64;
+    private readonly ?string $mldsaPublicKeyServerB64;
 
     /** @var string|null Secret key ML-DSA server (base64) */
-    private ?string $mldsaSecretKeyServerB64;
+    private readonly ?string $mldsaSecretKeyServerB64;
 
     /** @var PqSignerInterface|null Signer PQ yang di-inject (wajib jika signAlg hybrid) */
-    private ?PqSignerInterface $pqSigner;
+    private readonly ?PqSignerInterface $pqSigner;
 
     /** @var callable(string,string): array{hmacSecret:?string,aeadKeyB64:?string,ed25519PublicKeyB64:?string,ed25519SecretKeyServerB64:?string,mldsaPublicKeyB64?:?string,mldsaPublicKeyServerB64?:?string}|null Fungsi untuk memuat kunci */
     private $keyLoader;
@@ -64,13 +66,13 @@ final class SecurePayloadConfig
      * Jika true, file-based replay store ditolak — wajib inject replayStore
      * (Redis/Memcached/PSR-16 atomik) untuk multi-server.
      */
-    private bool $requireReplayStore;
+    private readonly bool $requireReplayStore;
 
     /** @var int Time-to-live untuk replay protection (detik) */
-    private int $replayTtl;
+    private readonly int $replayTtl;
 
     /** @var int Toleransi perbedaan waktu jam server (detik) */
-    private int $clockSkew;
+    private readonly int $clockSkew;
 
     /**
      * @var list<string> Nama header kritikal yang nilainya diikat ke AAD AEAD
@@ -78,19 +80,19 @@ final class SecurePayloadConfig
     private array $bindHeaders;
 
     /** @var bool Jika true, kunci HMAC & AEAD diturunkan via HKDF */
-    private bool $deriveKeys;
+    private readonly bool $deriveKeys;
 
     /**
      * @var bool Opsi client: kompresi body JSON sebelum dikirim.
      * Default false — wire protokol tidak berubah bila tidak diaktifkan.
      */
-    private bool $compress;
+    private readonly bool $compress;
 
     /**
      * @var array<string,mixed>|null Opsi server: skema subset JSON
      * Schema yang ditegakkan atas json hasil verify(). Null = fitur nonaktif.
      */
-    private ?array $payloadSchema;
+    private readonly ?array $payloadSchema;
 
     /**
      * @var callable(string, array<string,mixed>): void|null Hook event keamanan.
@@ -145,7 +147,7 @@ final class SecurePayloadConfig
      * } $opts
      * @throws SecurePayloadException Jika konfigurasi tidak valid
      */
-    public function __construct(array $opts = [])
+    public function __construct(#[SensitiveParameter] array $opts = [])
     {
         $this->mode = $opts['mode'] ?? 'both';
         $this->version = $opts['version'] ?? SecurePayload::DEFAULT_VERSION;

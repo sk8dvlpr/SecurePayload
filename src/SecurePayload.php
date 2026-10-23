@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SecurePayload;
 
+use SensitiveParameter;
+
 use SecurePayload\Client\RequestBuilder;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\File\FilePayloadService;
@@ -122,13 +124,13 @@ final class SecurePayload
     public const EVENT_FILE_WATERMARK_FAILED = 'file_watermark_failed';
     public const EVENT_PAYLOAD_SCHEMA_INVALID = 'payload_schema_invalid';
 
-    private SecurePayloadConfig $config;
-    private RequestBuilder $requestBuilder;
-    private RequestVerifier $requestVerifier;
-    private ResponseBuilder $responseBuilder;
-    private ResponseVerifier $responseVerifier;
-    private FilePayloadService $filePayloadService;
-    private FileStreamService $fileStreamService;
+    private readonly SecurePayloadConfig $config;
+    private readonly RequestBuilder $requestBuilder;
+    private readonly RequestVerifier $requestVerifier;
+    private readonly ResponseBuilder $responseBuilder;
+    private readonly ResponseVerifier $responseVerifier;
+    private readonly FilePayloadService $filePayloadService;
+    private readonly FileStreamService $fileStreamService;
 
     /**
      * Konstruktor SecurePayload
@@ -166,7 +168,7 @@ final class SecurePayload
      * } $opts
      * @throws SecurePayloadException Jika konfigurasi tidak valid
      */
-    public function __construct(array $opts = [])
+    public function __construct(#[SensitiveParameter] array $opts = [])
     {
         $this->config = SecurePayloadConfig::fromOptions($opts);
         $replayGuard = new ReplayGuard($this->config);
