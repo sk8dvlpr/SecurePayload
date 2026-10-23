@@ -27,14 +27,14 @@ use Throwable;
  */
 final class S3StorageAdapter implements StorageAdapterInterface
 {
-    private const KEY_PATTERN = '/^[a-f0-9]{32}$/';
+    private const string KEY_PATTERN = '/^[a-f0-9]{32}$/';
 
     /** @var list<string> Method klien yang wajib tersedia (fail fast di konstruktor). */
-    private const REQUIRED_METHODS = ['putObject', 'getObject', 'headObject', 'deleteObject'];
+    private const array REQUIRED_METHODS = ['putObject', 'getObject', 'headObject', 'deleteObject'];
 
-    private object $client;
+    private readonly object $client;
 
-    private string $bucket;
+    private readonly string $bucket;
 
     /**
      * @param object               $s3Client Klien S3 (duck-typed).
@@ -59,7 +59,8 @@ final class S3StorageAdapter implements StorageAdapterInterface
         $this->bucket = $bucket;
     }
 
-    public function put(string $key, string $contents): void
+    #[\Override]
+    public function put(string $key, #[\SensitiveParameter] string $contents): void
     {
         self::assertKey($key);
         try {
@@ -73,6 +74,7 @@ final class S3StorageAdapter implements StorageAdapterInterface
         }
     }
 
+    #[\Override]
     public function get(string $key): string
     {
         self::assertKey($key);
@@ -87,6 +89,7 @@ final class S3StorageAdapter implements StorageAdapterInterface
         return self::bodyToString($result['Body'] ?? null, $key);
     }
 
+    #[\Override]
     public function delete(string $key): void
     {
         self::assertKey($key);
@@ -100,6 +103,7 @@ final class S3StorageAdapter implements StorageAdapterInterface
         }
     }
 
+    #[\Override]
     public function exists(string $key): bool
     {
         self::assertKey($key);

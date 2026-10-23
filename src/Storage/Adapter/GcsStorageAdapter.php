@@ -27,9 +27,9 @@ use Throwable;
  */
 final class GcsStorageAdapter implements StorageAdapterInterface
 {
-    private const KEY_PATTERN = '/^[a-f0-9]{32}$/';
+    private const string KEY_PATTERN = '/^[a-f0-9]{32}$/';
 
-    private object $bucket;
+    private readonly object $bucket;
 
     /**
      * @param object $bucketClient Objek bucket GCS (duck-typed).
@@ -46,7 +46,8 @@ final class GcsStorageAdapter implements StorageAdapterInterface
         $this->bucket = $bucketClient;
     }
 
-    public function put(string $key, string $contents): void
+    #[\Override]
+    public function put(string $key, #[\SensitiveParameter] string $contents): void
     {
         self::assertKey($key);
         try {
@@ -56,6 +57,7 @@ final class GcsStorageAdapter implements StorageAdapterInterface
         }
     }
 
+    #[\Override]
     public function get(string $key): string
     {
         self::assertKey($key);
@@ -83,6 +85,7 @@ final class GcsStorageAdapter implements StorageAdapterInterface
         return $out;
     }
 
+    #[\Override]
     public function delete(string $key): void
     {
         self::assertKey($key);
@@ -101,6 +104,7 @@ final class GcsStorageAdapter implements StorageAdapterInterface
         }
     }
 
+    #[\Override]
     public function exists(string $key): bool
     {
         self::assertKey($key);
