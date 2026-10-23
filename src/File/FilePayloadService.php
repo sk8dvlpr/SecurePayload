@@ -13,7 +13,7 @@ use SecurePayload\Exceptions\SecurePayloadException;
 final class FilePayloadService
 {
     public function __construct(
-        private RequestBuilder $requestBuilder,
+        private readonly RequestBuilder $requestBuilder,
     ) {
     }
 
