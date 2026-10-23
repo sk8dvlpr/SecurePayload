@@ -14,7 +14,7 @@ use SecurePayload\SecurePayload;
 final class FileStreamService
 {
     public function __construct(
-        private SecurePayloadConfig $config,
+        private readonly SecurePayloadConfig $config,
     ) {
     }
 
