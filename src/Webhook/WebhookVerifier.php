@@ -14,7 +14,7 @@ use SecurePayload\SecurePayload;
 final class WebhookVerifier
 {
     public function __construct(
-        private SecurePayload $server,
+        private readonly SecurePayload $server,
     ) {
     }
 
