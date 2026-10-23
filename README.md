@@ -81,7 +81,7 @@ composer require sk8dvlpr/securepayload
 
 **Requirements:**
 
-- PHP **8.0** atau lebih baru.
+- PHP **8.3** atau lebih baru.
 - Ekstensi `ext-json`, `ext-hash` (wajib).
 - Ekstensi `ext-sodium` (wajib **hanya** untuk mode `aead`/`both`).
 - Ekstensi `ext-curl` (opsional, fallback default untuk `send()`/`sendFile()` jika `httpTransport` tidak diset).
@@ -163,14 +163,14 @@ Tanpa cURL maupun `httpTransport`, `send()` melempar exception yang jelas.
 
 ### SDK lintas bahasa (Node.js & Go)
 
-Partner non-PHP dapat memakai implementasi protokol v3 yang **byte-exact** dengan PHP core:
+Partner non-PHP dapat memakai implementasi protokol v4 dengan conformance v3 legacy byte-exact:
 
 | SDK | Path | Uji |
 |-----|------|-----|
 | Node.js/TypeScript | [`packages/node-sdk`](packages/node-sdk) | `npm test` |
 | Go | [`packages/go-sdk`](packages/go-sdk) | `go test ./...` |
 
-Spesifikasi normatif: [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Test vectors: [`docs/fixtures/v3/`](docs/fixtures/v3/).
+Spesifikasi normatif: [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Test vectors: [`docs/fixtures/v3/`](docs/fixtures/v3/) dan [`docs/fixtures/v4/`](docs/fixtures/v4/).
 
 ### CLI operasional (`securepayload-cli`)
 
@@ -619,6 +619,13 @@ Dokumentasi: [`docs/RFC9421_BRIDGE.md`](docs/RFC9421_BRIDGE.md). Contoh: [`examp
 | `payloadSchema` | array      | —        | Subset JSON Schema (server) divalidasi atas JSON hasil `verify()`; pelanggaran → HTTP 422 + event `payload_schema_invalid`. |
 | `onSecurityEvent` | callable | —        | Hook observasional untuk SIEM/rate-limiter (context tanpa secret).   |
 | `httpTransport` | object\|callable | — | `HttpTransportInterface` atau factory untuk `send()`/`sendFile()`. |
+| `maxBodyBytes` | int | 1048576 | Batas maksimum panjang body request (byte). 0 = nonaktif. |
+| `maxHeaderBytes` | int | 65536 | Batas total byte header request (nama + nilai). 0 = nonaktif. |
+| `maxQueryParams` | int | 100 | Batas jumlah parameter query. 0 = nonaktif. |
+| `gcProbability` | int | 500 | Probabilitas GC file nonce: 1/N per request. 0 = GC nonaktif. |
+| `debugContext` | bool | true | Sertakan kunci `debug` (konteks exception) pada hasil verify/gagal. `false` menghilangkan `debug` untuk produksi. |
+| `webhookHeaderFilter` | bool | false | Filter header WebhookVerifier: hanya header allowlist bila true; default false = pass-through penuh. |
+| `requireReplayStore` | bool | false | Fail closed at construct bila true tanpa `replayStore` dipasang. |
 
 ---
 
@@ -751,6 +758,8 @@ Implementasi lengkap (middleware client & server) tersedia di folder [`examples/
 | :-- | :--- | :------ |
 | **Node / TypeScript** | [`packages/node-sdk`](packages/node-sdk/) | API mirror PHP; middleware Express & plugin Fastify (`@sk8dvlpr/securepayload-node/express`, `.../fastify`). Wajib raw body sebelum verify. |
 | **Go** | [`packages/go-sdk`](packages/go-sdk/) | API mirror PHP; middleware Gin / Echo / Fiber di package `middleware`. |
+
+Package lain yang tersedia di bawah `packages/`: `rn-sdk`, `python-sdk`, `envoy-authz`, `kong-plugin`.
 
 Deployment mTLS (transport) bersama SecurePayload (aplikasi): [`docs/MTLS_DEPLOYMENT.md`](docs/MTLS_DEPLOYMENT.md).
 

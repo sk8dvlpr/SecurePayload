@@ -37,7 +37,7 @@ Local toolchain in this environment: PHP 8.1.32 (ext-sodium: yes), Composer 2.9.
 
 ## Testing & CI quirks
 
-- 4 test suites in `tests/` — `Unit`, `Integration`, `Security`, `Conformance` (48 test files). No network/service dependencies: tests are in-process round-trips; KMS uses injected clients.
+- 4 test suites in `tests/` — `Unit`, `Integration`, `Security`, `Conformance` (74 test files). No network/service dependencies: tests are in-process round-trips; KMS uses injected clients.
 - Only hard environment requirement: **ext-sodium** (AEAD/Ed25519). No real KMS or network needed for `composer test`.
 - Conformance fixtures: `docs/fixtures/v3/` (`keys/`, `primitive/`, `wire/`, `negative/`) + `docs/fixtures/v4/`, loaded via `tests/Conformance/FixtureLoader.php`; generated deterministically by `tools/generate-protocol-fixtures.php`. Node/Go SDKs are byte-exact against v3.
 - CI (`.github/workflows/ci.yml`): 4 jobs — `build` (PHP 8.0–8.3: validate → sync lock → install → `php -l` → PHPStan → PHPUnit), `packages` (laravel/symfony/ci4/slim/cli on 8.2), `node-sdk` (Node 20: `npm ci` + lint + test), `go-sdk` (Go 1.22: `go test`). Coverage only in `release.yml` (pcov → clover.xml).

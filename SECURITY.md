@@ -43,6 +43,7 @@ We aim to acknowledge within 72 hours and ship a fix or mitigation advisory as s
 
 1. Prefer `mode => 'both'` or at least AEAD for sensitive bodies
 2. Inject Redis/Memcached (or PSR-16 with atomic `add()`) as `replayStore`; set `requireReplayStore => true`
+   - *Catatan:* Store nonce secara atomic di multi-server mencegah replay cross-server (realisasi mitigasi KM-1).
 3. Never trust `X-Canonical-Request`; pass server-derived method/path/query
 4. Keep `signAlg` identical on client and server (anti-downgrade)
 5. Use `CurlTransport` with HTTPS; set `requireHttps: true` for production clients
@@ -53,4 +54,5 @@ We aim to acknowledge within 72 hours and ship a fix or mitigation advisory as s
 
 - Replay nonce is committed **after** successful authentication (auth-then-commit)
 - Default file replay store is single-host only and fail-closed on I/O errors
+- **KM-3: `sodium_memzero` intentionally NOT used** — PHP strings are immutable/interned copies; partial zeroization creates a false sense of security; documented trade-off.
 - `EnvKeyProvider` accepts only `[A-Za-z0-9_]` client/key ids (no `-` / `.` collision)
