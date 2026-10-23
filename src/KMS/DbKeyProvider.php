@@ -6,6 +6,7 @@ namespace SecurePayload\KMS;
 use PDO;
 use RuntimeException;
 use Override;
+use SecurePayload\Exceptions\SecurePayloadException;
 
 /**
  * DbKeyProvider
@@ -199,6 +200,27 @@ final class DbKeyProvider implements SecureKeyProvider
             'ed25519SecretKeyServerB64' => ($ed25519ServerSecret !== null && $ed25519ServerSecret !== '') ? (string) $ed25519ServerSecret : null,
             'ed25519PublicKeyServerB64' => ($ed25519ServerPub !== null && $ed25519ServerPub !== '') ? (string) $ed25519ServerPub : null,
         ];
+
+        // KM-2 / SEC-06 residual: validasi fail-closed kunci yang dimuat —
+        // HMAC minimal 32 byte, AEAD harus base64 dari tepat 32 byte raw
+        // (jalur wrapped-KEK sudah dicek di atas). Nilai rahasia TIDAK diekho.
+        if ($result['hmacSecret'] !== null && strlen($result['hmacSecret']) < 32) {
+            throw new SecurePayloadException(
+                'HMAC secret DbKeyProvider terlalu pendek, minimum 32 byte (rekomendasi 64 byte hex)',
+                SecurePayloadException::BAD_REQUEST,
+                ['keyId' => $keyId]
+            );
+        }
+        if ($result['aeadKeyB64'] !== null) {
+            $aeadDecoded = base64_decode($result['aeadKeyB64'], true);
+            if ($aeadDecoded === false || strlen($aeadDecoded) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
+                throw new SecurePayloadException(
+                    'AEAD key DbKeyProvider harus base64 dari tepat 32 byte',
+                    SecurePayloadException::BAD_REQUEST,
+                    ['keyId' => $keyId]
+                );
+            }
+        }
 
         if ($this->useKeyLifecycle) {
             $status = $row[$this->colStatus] ?? null;

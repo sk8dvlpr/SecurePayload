@@ -41,38 +41,38 @@ final class EnvKeyProviderTest extends TestCase
 
     public function testLoad_SpecificHmacEnvVar_ReturnsHmacSecret(): void
     {
-        $this->setEnv('SECUREPAYLOAD_CLIENT1_KEY1_HMAC_SECRET', 'test-hmac-secret-123');
+        $this->setEnv('SECUREPAYLOAD_CLIENT1_KEY1_HMAC_SECRET', 'test-hmac-secret-must-be-32bytes!!');
         $provider = new EnvKeyProvider();
         
         $keys = $provider->load('client1', 'key1');
         
-        $this->assertSame('test-hmac-secret-123', $keys['hmacSecret']);
+        $this->assertSame('test-hmac-secret-must-be-32bytes!!', $keys['hmacSecret']);
         $this->assertNull($keys['aeadKeyB64']);
         $this->clearEnv('SECUREPAYLOAD_CLIENT1_KEY1_HMAC_SECRET');
     }
 
     public function testLoad_SpecificAeadEnvVar_ReturnsAeadKey(): void
     {
-        $this->setEnv('SECUREPAYLOAD_CLIENT2_KEY2_AEAD_KEY_B64', 'test-aead-key-b64');
+        $this->setEnv('SECUREPAYLOAD_CLIENT2_KEY2_AEAD_KEY_B64', base64_encode(str_repeat("\x11", 32)));
         $provider = new EnvKeyProvider();
         
         $keys = $provider->load('client2', 'key2');
         
         $this->assertNull($keys['hmacSecret']);
-        $this->assertSame('test-aead-key-b64', $keys['aeadKeyB64']);
+        $this->assertSame(base64_encode(str_repeat("\x11", 32)), $keys['aeadKeyB64']);
         $this->clearEnv('SECUREPAYLOAD_CLIENT2_KEY2_AEAD_KEY_B64');
     }
 
     public function testLoad_BothSpecificEnvVars_ReturnsBothKeys(): void
     {
-        $this->setEnv('SECUREPAYLOAD_CLIENT3_KEY3_HMAC_SECRET', 'test-hmac-3');
-        $this->setEnv('SECUREPAYLOAD_CLIENT3_KEY3_AEAD_KEY_B64', 'test-aead-3');
+        $this->setEnv('SECUREPAYLOAD_CLIENT3_KEY3_HMAC_SECRET', 'test-hmac-secret-must-be-32bytes!!');
+        $this->setEnv('SECUREPAYLOAD_CLIENT3_KEY3_AEAD_KEY_B64', base64_encode(str_repeat("\x33", 32)));
         
         $provider = new EnvKeyProvider();
         $keys = $provider->load('client3', 'key3');
         
-        $this->assertSame('test-hmac-3', $keys['hmacSecret']);
-        $this->assertSame('test-aead-3', $keys['aeadKeyB64']);
+        $this->assertSame('test-hmac-secret-must-be-32bytes!!', $keys['hmacSecret']);
+        $this->assertSame(base64_encode(str_repeat("\x33", 32)), $keys['aeadKeyB64']);
         
         $this->clearEnv('SECUREPAYLOAD_CLIENT3_KEY3_HMAC_SECRET');
         $this->clearEnv('SECUREPAYLOAD_CLIENT3_KEY3_AEAD_KEY_B64');
