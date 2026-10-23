@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SecurePayload\Server;
 
-use SecurePayload\Compression\PayloadCompressor;
+use SensitiveParameter;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Internal\SecurePayloadConfig;
 use SecurePayload\Protocol\Aead;
@@ -34,7 +34,7 @@ final class RequestVerifier
      * @return array{mode:string, bodyPlain:string|null, json:mixed}
      * @throws SecurePayloadException Jika verifikasi gagal.
      */
-    public function verifyOrThrow(array $headers, string $rawBody, string $method, string $path, $query): array
+    public function verifyOrThrow(array $headers, #[SensitiveParameter] string $rawBody, string $method, string $path, $query): array
     {
         // Normalisasi header key menjadi uppercase untuk pencarian case-insensitive (pseudo)
         $H = [];
