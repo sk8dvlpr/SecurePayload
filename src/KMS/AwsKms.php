@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace SecurePayload\KMS;
 
 use RuntimeException;
+use Override;
+use SensitiveParameter;
 
 /**
  * Adapter KMS berbasis AWS KMS (Phase 7).
@@ -43,7 +45,8 @@ final class AwsKms implements Kms
         $this->defaultKekId = $defaultKekId;
     }
 
-    public function wrap(string $kekId, string $plaintext, array $aad): string
+    #[\Override]
+    public function wrap(string $kekId, #[SensitiveParameter] string $plaintext, array $aad): string
     {
         $keyId = $kekId !== '' ? $kekId : (string) $this->defaultKekId;
         if ($keyId === '') {
@@ -61,7 +64,8 @@ final class AwsKms implements Kms
         return base64_encode($blob);
     }
 
-    public function unwrap(string $kekId, string $blobB64, array $aad): string
+    #[\Override]
+    public function unwrap(string $kekId, #[SensitiveParameter] string $blobB64, array $aad): string
     {
         $ct = base64_decode($blobB64, true);
         if ($ct === false || $ct === '') {
