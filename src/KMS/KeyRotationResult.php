@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace SecurePayload\KMS;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * Value Object hasil rotasi kunci.
@@ -11,12 +12,12 @@ use InvalidArgumentException;
 final class KeyRotationResult
 {
     public function __construct(
-        public string $clientId,
-        public string $oldKeyId,
-        public string $newKeyId,
-        public int $graceEndsAt,
-        public GeneratedKeyResult $newKey,
-        public ?string $ed25519SecretKeyB64 = null
+        public readonly string $clientId,
+        public readonly string $oldKeyId,
+        public readonly string $newKeyId,
+        public readonly int $graceEndsAt,
+        public readonly GeneratedKeyResult $newKey,
+        #[SensitiveParameter] public readonly ?string $ed25519SecretKeyB64 = null
     ) {
     }
 

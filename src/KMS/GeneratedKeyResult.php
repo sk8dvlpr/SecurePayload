@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace SecurePayload\KMS;
 
+use SensitiveParameter;
+
 /**
  * Value Object untuk hasil generate kunci.
  * Bisa di-cast ke array atau generate SQL.
@@ -10,15 +12,15 @@ namespace SecurePayload\KMS;
 final class GeneratedKeyResult
 {
     public function __construct(
-        public string $clientId,
-        public string $keyId,
-        public string $hmacSecret,
-        public string $aeadKeyB64,
-        public ?string $wrappedKeyB64,
-        public ?string $kekId,
-        public ?string $ed25519PublicB64 = null,
-        public ?string $ed25519ServerSecretB64 = null,
-        public ?string $ed25519ServerPublicB64 = null
+        public readonly string $clientId,
+        public readonly string $keyId,
+        #[SensitiveParameter] public readonly string $hmacSecret,
+        #[SensitiveParameter] public readonly string $aeadKeyB64,
+        public readonly ?string $wrappedKeyB64,
+        public readonly ?string $kekId,
+        public readonly ?string $ed25519PublicB64 = null,
+        #[SensitiveParameter] public readonly ?string $ed25519ServerSecretB64 = null,
+        public readonly ?string $ed25519ServerPublicB64 = null
     ) {
     }
 
@@ -29,7 +31,7 @@ final class GeneratedKeyResult
             'key_id' => $this->keyId,
             'hmac_secret' => $this->hmacSecret,
             // Jika wrapped tersedia, aead_key_b64 sebaiknya NULL di database agar aman
-            // Tapi kita return semua info di sini untuk config Client side.
+            // Semua info dikembalikan di sini untuk konfigurasi sisi client.
             'aead_key_b64' => $this->aeadKeyB64,
             'wrapped_b64' => $this->wrappedKeyB64,
             'kek_id' => $this->kekId,
