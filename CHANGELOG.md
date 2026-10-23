@@ -4,6 +4,7 @@
 ### Security
 - **SEC-05 `debugContext` option:** hasil `verify()`/`verifyResponse()` yang gagal tidak lagi selalu membawa konteks internal — opsi `debugContext` (bool, **default `true`** demi backward compatibility) menghilangkan kunci `'debug'` pada respons fail bila diset `false`. Gunakan `debugContext: false` pada produksi agar konteks exception tidak diekspos; default `true` mempertahankan perilaku lama.
 - **NET-1 guard header injection:** `CurlTransport`/`Psr18Transport` menolak nama/nilai header mengandung CRLF (`BAD_REQUEST`, pesan hanya menyebut nama — nilai tidak diekho) sebelum `curl_init`/`createRequest`; header keamanan reserved (besaran baru `HttpTransportInterface::RESERVED_HEADERS`, nilai dari konstanta `HX_*` facade, perbandingan case-insensitive) tidak boleh disuntik via `extraHeaders` pada `SecurePayload::send()`/`sendFile()`. Konsolidasi merge `array_merge($headers, $extraHeaders)` yang redundan dihapus — header keamanan legit tidak lagi bisa ditimpa di wire.
+- **NET-2 skema URL guard `Psr18Transport`:** skema selain http/https selalu ditolak (`BAD_REQUEST`, sebelum client PSR-18 dipanggil) dan skema non-https ditolak bila opsi konstruktor tambahan `requireHttps=true` (BC-safe, default `false`) — semantik setara `CurlTransport` (`CurlTransport` tidak berubah).
 
 ## [3.2.1] - 2026-10-01
 ### Security
