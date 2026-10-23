@@ -46,6 +46,44 @@ final class RequestVerifier
             $H[strtoupper($k)] = (string) $v;
         }
 
+        // --- DOS-7: Batas ukuran request sebelum decode/decrypt ---
+        // Semua penolakan terjadi di sini sebelum timestamp/replay/key loading/decryption.
+        $maxBodyBytes = $this->config->getMaxBodyBytes();
+        if ($maxBodyBytes > 0 && strlen($rawBody) > $maxBodyBytes) {
+            throw new SecurePayloadException(
+                'Body melebihi batas maxBodyBytes',
+                SecurePayloadException::UNPROCESSABLE,
+                ['batas' => $maxBodyBytes, 'panjang' => strlen($rawBody)]
+            );
+        }
+
+        $maxHeaderBytes = $this->config->getMaxHeaderBytes();
+        if ($maxHeaderBytes > 0) {
+            $totalHeaderBytes = 0;
+            foreach ($H as $name => $value) {
+                $totalHeaderBytes += strlen($name) + strlen($value);
+            }
+            if ($totalHeaderBytes > $maxHeaderBytes) {
+                throw new SecurePayloadException(
+                    'Header melebihi batas maxHeaderBytes',
+                    SecurePayloadException::UNPROCESSABLE,
+                    ['batas' => $maxHeaderBytes, 'total' => $totalHeaderBytes]
+                );
+            }
+        }
+
+        $maxQueryParams = $this->config->getMaxQueryParams();
+        if ($maxQueryParams > 0) {
+            $paramCount = is_array($query) ? count($query) : 0;
+            if ($paramCount > $maxQueryParams) {
+                throw new SecurePayloadException(
+                    'Jumlah query params melebihi batas maxQueryParams',
+                    SecurePayloadException::UNPROCESSABLE,
+                    ['batas' => $maxQueryParams, 'count' => $paramCount]
+                );
+            }
+        }
+
         $ver = $H[self::upper(SecurePayload::HX_SIG_VER)] ?? '';
         $cid = $H[self::upper(SecurePayload::HX_CLIENT_ID)] ?? '';
         $kid = $H[self::upper(SecurePayload::HX_KEY_ID)] ?? '';

@@ -6,6 +6,9 @@
 ### Security
 - **Auth-then-commit replay:** `RequestVerifier` commits nonce only after successful AEAD/signature verification (prevents unauthenticated nonce burn / store pollution).
 - **ReplayGuard fail-closed:** `fopen`/`flock` failures throw `SERVER_ERROR` instead of silently accepting; nonce files `chmod 0600`; symlink GC cleanup; GC batch cap.
+- **Symlink rejection in file fallback:** `ReplayGuard::checkReplay()` now rejects `symlink()` in shared temp dir before `file_exists`/`fopen` (fail-closed; SEC-09).
+- **GC probability configurable:** opsi `gcProbability` (int, default 500 = `random_int(1,500)===1`; `0` nonaktifkan GC total; nilai <0 invalid → BAD_REQUEST). ReplayGuard menggunakan `config->getGcProbability()` (fix SEC-12).
+- **DOS-7 request size limits:** opsi `maxBodyBytes` (default 1 MiB), `maxHeaderBytes` (default 65536), `maxQueryParams` (default 100); masing-masing `0` nonaktifkan; nilai negatif → BAD_REQUEST di konstruktor. Penolakan terjadi di `RequestVerifier::verifyOrThrow()` sebelum timestamp/replay/key loading/decrypt (CVE-2026-109618/109619 memory-safety posture). SEC-07.
 - **`requireReplayStore` option:** fail closed at construct when set without a `replayStore` (multi-server safe-by-default opt-in).
 - **`verifyFilePayload($…, $constraints, $query)`:** passes server-derived query into `verify()` (fixes empty-query signature mismatch).
 - **File `max_size`:** reject oversized base64 *before* decode; always enforce actual decoded length.

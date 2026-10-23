@@ -74,6 +74,18 @@ final class SecurePayloadConfig
     /** @var int Toleransi perbedaan waktu jam server (detik) */
     private readonly int $clockSkew;
 
+    /** @var int Batas maksimum panjang body request (byte) — penolakan SEBELUM decode/dekripsi (DOS-7). 0 = nonaktif. */
+    private readonly int $maxBodyBytes;
+
+    /** @var int Batas total byte header request (nama header + nilai). 0 = nonaktif. */
+    private readonly int $maxHeaderBytes;
+
+    /** @var int Batas jumlah parameter query. 0 = nonaktif. */
+    private readonly int $maxQueryParams;
+
+    /** @var int Probabilitas GC file nonce file-fallback: 1/N per request. 0 = GC nonaktif (SEC-12). */
+    private readonly int $gcProbability;
+
     /**
      * @var list<string> Nama header kritikal yang nilainya diikat ke AAD AEAD
      */
@@ -189,6 +201,9 @@ final class SecurePayloadConfig
                 SecurePayloadException::BAD_REQUEST
             );
         }
+        $this->maxBodyBytes = isset($opts['maxBodyBytes']) ? (int) $opts['maxBodyBytes'] : 1048576;
+        $this->maxHeaderBytes = isset($opts['maxHeaderBytes']) ? (int) $opts['maxHeaderBytes'] : 65536;
+        $this->maxQueryParams = isset($opts['maxQueryParams']) ? (int) $opts['maxQueryParams'] : 100;
 
         // Daftar header kritikal yang diikat ke AAD. Disaring agar hanya berisi
         // nama header non-kosong (string) demi konsistensi binding client-server.
@@ -419,6 +434,21 @@ final class SecurePayloadConfig
     public function getGcProbability(): int
     {
         return $this->gcProbability;
+    }
+
+    public function getMaxBodyBytes(): int
+    {
+        return $this->maxBodyBytes;
+    }
+
+    public function getMaxHeaderBytes(): int
+    {
+        return $this->maxHeaderBytes;
+    }
+
+    public function getMaxQueryParams(): int
+    {
+        return $this->maxQueryParams;
     }
 
     /** @return list<string> */
