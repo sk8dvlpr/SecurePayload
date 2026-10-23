@@ -39,10 +39,10 @@ use Psr\SimpleCache\CacheInterface;
  */
 final class Psr16ReplayStore
 {
-    private CacheInterface $cache;
+    private readonly CacheInterface $cache;
 
     /** @var bool Apakah cache yang dibungkus menyediakan add() atomik. */
-    private bool $hasAtomicAdd;
+    private readonly bool $hasAtomicAdd;
 
     public function __construct(CacheInterface $cache, bool $requireAtomic = false)
     {
