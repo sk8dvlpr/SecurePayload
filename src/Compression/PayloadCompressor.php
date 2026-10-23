@@ -23,19 +23,19 @@ use SecurePayload\Exceptions\SecurePayloadException;
 final class PayloadCompressor
 {
     /** Ukuran minimum body (byte) agar kompresi dicoba — di bawah ini selalu identity. */
-    public const MIN_SIZE = 1024;
+    public const int MIN_SIZE = 1024;
 
     /**
      * Rasio minimum manfaat (ukuran hasil / ukuran asli). Hasil >= 95% dari
      * ukuran asli dianggap tidak sebanding dengan biaya CPU → identity.
      */
-    public const MIN_RATIO = 0.95;
+    public const float MIN_RATIO = 0.95;
 
     /** Batas default panjang hasil dekompresi: 8 MiB. */
-    public const DEFAULT_MAX_BYTES = 8388608;
+    public const int DEFAULT_MAX_BYTES = 8388608;
 
     /** Ukuran chunk pembacaan streaming saat inflasi terkendali. */
-    private const CHUNK_SIZE = 65536;
+    private const int CHUNK_SIZE = 65536;
 
     /**
      * Kompresi body JSON plaintext untuk pengiriman (client-side).
