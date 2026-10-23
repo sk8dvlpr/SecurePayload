@@ -182,6 +182,13 @@ final class SecurePayloadConfig
         }
         $this->replayTtl = isset($opts['replayTtl']) ? (int) $opts['replayTtl'] : 120;
         $this->clockSkew = isset($opts['clockSkew']) ? (int) $opts['clockSkew'] : 60;
+        $this->gcProbability = isset($opts['gcProbability']) ? (int) $opts['gcProbability'] : 500;
+        if ($this->gcProbability < 0) {
+            throw new SecurePayloadException(
+                'gcProbability tidak valid: nilai nol (nonaktif) atau positif diperlukan',
+                SecurePayloadException::BAD_REQUEST
+            );
+        }
 
         // Daftar header kritikal yang diikat ke AAD. Disaring agar hanya berisi
         // nama header non-kosong (string) demi konsistensi binding client-server.
@@ -407,6 +414,11 @@ final class SecurePayloadConfig
     public function getClockSkew(): int
     {
         return $this->clockSkew;
+    }
+
+    public function getGcProbability(): int
+    {
+        return $this->gcProbability;
     }
 
     /** @return list<string> */

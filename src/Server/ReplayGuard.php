@@ -26,11 +26,12 @@ final class ReplayGuard
         // namun timestamp masih valid sehingga replay (dengan ts dimutasi) lolos.
         $memoryTtl = $this->config->getReplayTtl() + $this->config->getClockSkew();
 
-        // Probabilistic Garbage Collection: ~0.2% chance per request
-        // Wajib gunakan $replayStore kustom (Redis/Memcached) di lingkungan produksi.
-        if (random_int(1, 500) === 1) {
-            $this->cleanupNonceFiles();
-        }
+// Probabilistic Garbage Collection: gunakan probabiliti yang dikonfigurasi.
+// default 500 berarti ~0.2% chance per request; 0 mematikan GC total.
+$gcProb = $this->config->getGcProbability();
+if ($gcProb > 0 && random_int(1, $gcProb) === 1) {
+    $this->cleanupNonceFiles();
+}
 
         // PENTING: timestamp TIDAK dimasukkan ke dalam kunci replay. Sebuah nonce
         // wajib sekali-pakai terlepas dari nilai timestamp. Pada mode 'aead'
