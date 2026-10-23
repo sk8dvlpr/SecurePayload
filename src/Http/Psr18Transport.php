@@ -19,6 +19,8 @@ final class Psr18Transport implements HttpTransportInterface
     #[\Override]
     public function send(string $url, string $method, string $body, array $headers): array
     {
+        self::validateHeaders($headers);
+
         $request = $this->requestFactory->createRequest(strtoupper($method), $url);
         foreach ($headers as $name => $value) {
             $request = $request->withHeader($name, $value);
@@ -40,5 +42,16 @@ final class Psr18Transport implements HttpTransportInterface
             $respHeaders,
             (string) $response->getBody()
         );
+    }
+
+    /**
+     * Validasi header transport (NET-1): tolak nama/nilai ber-CRLF.
+     * Tersedia sebagai public static agar mudah diuji tanpa I/O jaringan.
+     *
+     * @param array<string,string> $headers
+     */
+    public static function validateHeaders(array $headers): void
+    {
+        HeaderGuard::validateTransport($headers);
     }
 }

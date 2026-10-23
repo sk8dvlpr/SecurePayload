@@ -11,6 +11,7 @@ use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\File\FilePayloadService;
 use SecurePayload\File\FileStreamService;
 use SecurePayload\Http\CurlTransport;
+use SecurePayload\Http\HeaderGuard;
 use SecurePayload\Http\HttpTransportInterface;
 use SecurePayload\Internal\SecurePayloadConfig;
 use SecurePayload\Protocol\Aead;
@@ -244,8 +245,11 @@ final class SecurePayload
      */
     public function send(string $url, string $method, array $payload, array $extraHeaders = []): array
     {
+        // Guard header keamanan via extraHeaders ditolak (NET-1) — jika tidak,
+        // merge berikutnya bisa menimpa material keamanan hasil RequestBuilder.
+        HeaderGuard::rejectReserved($extraHeaders);
         [$headers, $body] = $this->buildHeadersAndBody($url, $method, $payload, $extraHeaders);
-        return $this->executeHttp($url, $method, $body, array_merge($headers, $extraHeaders));
+        return $this->executeHttp($url, $method, $body, $headers);
     }
 
     /**
@@ -271,8 +275,11 @@ final class SecurePayload
      */
     public function sendFile(string $url, string $method, string $filePath, array $data = [], ?string $customFileName = null, array $extraHeaders = []): array
     {
+        // Guard header keamanan via extraHeaders ditolak (NET-1) — jika tidak,
+        // merge berikutnya bisa menimpa material keamanan hasil RequestBuilder.
+        HeaderGuard::rejectReserved($extraHeaders);
         [$headers, $body] = $this->buildFilePayload($url, $method, $filePath, $data, $customFileName, $extraHeaders);
-        return $this->executeHttp($url, $method, $body, array_merge($headers, $extraHeaders));
+        return $this->executeHttp($url, $method, $body, $headers);
     }
 
     /**

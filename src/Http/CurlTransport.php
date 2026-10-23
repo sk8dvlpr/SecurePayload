@@ -26,6 +26,8 @@ final class CurlTransport implements HttpTransportInterface
             throw new SecurePayloadException('Ekstensi cURL diperlukan', SecurePayloadException::SERVER_ERROR);
         }
 
+        self::validateHeaders($headers);
+
         $scheme = strtolower((string) (parse_url($url, PHP_URL_SCHEME) ?? ''));
         if ($this->requireHttps && $scheme !== 'https') {
             throw new SecurePayloadException(
@@ -79,5 +81,16 @@ final class CurlTransport implements HttpTransportInterface
             $bodyStr,
             $err
         );
+    }
+
+    /**
+     * Validasi header transport (NET-1): tolak nama/nilai ber-CRLF.
+     * Tersedia sebagai public static agar mudah diuji tanpa I/O jaringan.
+     *
+     * @param array<string,string> $headers
+     */
+    public static function validateHeaders(array $headers): void
+    {
+        HeaderGuard::validateTransport($headers);
     }
 }
