@@ -133,14 +133,16 @@ final class S3StorageAdapter implements StorageAdapterInterface
     }
 
     /**
-     * Bungkus error SDK dengan konteks operasi Indonesia.
+     * Bungkus error SDK dengan konteks operasi Indonesia. Pesan top-level
+     * GENERIK — pesan SDK tidak disematkan di top-level (bisa membocorkan
+     * bucket/endpoint); detail pindah ke context + chain $previous.
      */
     private static function wrap(Throwable $e, string $action): SecurePayloadException
     {
         return new SecurePayloadException(
-            'S3StorageAdapter: ' . $action . ': ' . $e->getMessage(),
+            'S3StorageAdapter: ' . $action . ' — detail SDK di context/exception sebelumnya',
             SecurePayloadException::SERVER_ERROR,
-            [],
+            ['sdkException' => get_class($e), 'sdkMessage' => $e->getMessage()],
             $e
         );
     }
