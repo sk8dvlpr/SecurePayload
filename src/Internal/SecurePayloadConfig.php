@@ -95,6 +95,14 @@ final class SecurePayloadConfig
     private readonly bool $debugContext;
 
     /**
+     * @var bool NET-4/5 Opsi server: filter header webhook. Bila true,
+     * WebhookVerifier hanya meneruskan header yang dipakai verifikasi
+     * (HX_* + bindHeaders + Content-Type/Content-Length). Default false =
+     * pass-through penuh (perilaku lama, backward compatible).
+     */
+    private readonly bool $webhookHeaderFilter;
+
+    /**
      * @var list<string> Nama header kritikal yang nilainya diikat ke AAD AEAD
      */
     private array $bindHeaders;
@@ -160,6 +168,7 @@ final class SecurePayloadConfig
      *   compress?: bool,
      *   payloadSchema?: array<string,mixed>,
      *   onSecurityEvent?: callable|null,
+     *   webhookHeaderFilter?: bool,
      *   clock?: callable|null,
      *   nonceGenerator?: callable|null,
      *   respNonceGenerator?: callable|null,
@@ -212,6 +221,9 @@ final class SecurePayloadConfig
         // Konteks debug pada hasil verify/verifyResponse gagal — default true
         // demi BC; opsi produksi `debugContext=false` menghilangkan kunci 'debug'.
         $this->debugContext = !array_key_exists('debugContext', $opts) || (bool) $opts['debugContext'];
+
+        // NET-4/5: filter header webhook — default false (pass-through penuh).
+        $this->webhookHeaderFilter = !empty($opts['webhookHeaderFilter']);
         $this->maxBodyBytes = isset($opts['maxBodyBytes']) ? (int) $opts['maxBodyBytes'] : 1048576;
         $this->maxHeaderBytes = isset($opts['maxHeaderBytes']) ? (int) $opts['maxHeaderBytes'] : 65536;
         $this->maxQueryParams = isset($opts['maxQueryParams']) ? (int) $opts['maxQueryParams'] : 100;
@@ -451,6 +463,38 @@ final class SecurePayloadConfig
     public function getDebugContext(): bool
     {
         return $this->debugContext;
+    }
+
+    /** NET-4/5: apakah filter header webhook aktif (default false = pass-through penuh). */
+    public function isWebhookHeaderFilterEnabled(): bool
+    {
+        return $this->webhookHeaderFilter;
+    }
+
+    /**
+     * NET-4/5: Daftar nama header (lowercase) yang diloloskan WebhookVerifier
+     * bila filter aktif: semua header HX_* protokol + header terikat AAD
+     * (bindHeaders) + Content-Type/Content-Length.
+     *
+     * @return list<string>
+     */
+    public function webhookHeaderAllowlist(): array
+    {
+        $names = [];
+        foreach ((new \ReflectionClass(SecurePayload::class))->getConstants() as $constName => $value) {
+            if (is_string($value) && str_starts_with($constName, 'HX_') && $value !== '') {
+                $names[strtolower($value)] = true;
+            }
+        }
+        foreach ($this->bindHeaders as $header) {
+            if (is_string($header) && $header !== '') {
+                $names[strtolower($header)] = true;
+            }
+        }
+        $names['content-type'] = true;
+        $names['content-length'] = true;
+
+        return array_keys($names);
     }
 
     public function getMaxBodyBytes(): int

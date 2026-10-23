@@ -539,6 +539,27 @@ final class SecurePayload
     }
 
     /**
+     * NET-4/5: Apakah filter header webhook aktif (default false = pass-through
+     * penuh). Getter terisolasi untuk WebhookVerifier yang menerima hanya facade.
+     */
+    public function isWebhookHeaderFilterEnabled(): bool
+    {
+        return $this->config->isWebhookHeaderFilterEnabled();
+    }
+
+    /**
+     * NET-4/5: Allowlist nama header (lowercase) yang diloloskan WebhookVerifier
+     * bila filter aktif: semua header HX_* protokol + header terikat AAD
+     * (bindHeaders) + Content-Type/Content-Length.
+     *
+     * @return list<string>
+     */
+    public function webhookHeaderAllowlist(): array
+    {
+        return $this->config->webhookHeaderAllowlist();
+    }
+
+    /**
      * Turunkan subkey 32-byte dari sebuah master key memakai HKDF-SHA256.
      *
      * @throws SecurePayloadException Jika master kosong atau derivasi gagal.
