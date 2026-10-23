@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SecurePayload\Response;
 
-use SecurePayload\Exceptions\SecurePayloadException;
+use SensitiveParameter;
 use SecurePayload\Internal\SecurePayloadConfig;
 use SecurePayload\Protocol\Aead;
 use SecurePayload\Protocol\Digest;
@@ -29,7 +29,7 @@ final class ResponseVerifier
      * @return array{mode:string, bodyPlain:string|null, json:mixed}
      * @throws SecurePayloadException Jika verifikasi gagal.
      */
-    public function verifyResponseOrThrow(array $headers, string $rawBody, string $reqNonceB64): array
+    public function verifyResponseOrThrow(array $headers, #[SensitiveParameter] string $rawBody, string $reqNonceB64): array
     {
         if ($reqNonceB64 === '') {
             throw new SecurePayloadException('Nonce request asal wajib diisi untuk verifikasi response', SecurePayloadException::BAD_REQUEST);
