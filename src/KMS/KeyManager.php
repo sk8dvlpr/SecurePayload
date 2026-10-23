@@ -5,6 +5,7 @@ namespace SecurePayload\KMS;
 
 use InvalidArgumentException;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * KeyManager
@@ -219,7 +220,7 @@ final class KeyManager
         return $id;
     }
 
-    private function qValue(string $s): string
+    private function qValue(#[SensitiveParameter] string $s): string
     {
         return self::sqlQuote($s);
     }
@@ -228,7 +229,7 @@ final class KeyManager
      * Escape string literal SQL generik (MySQL-compatible) tanpa addslashes.
      * Doubling quote + escape backslash/NULL — aman untuk charset multi-byte.
      */
-    public static function sqlQuote(string $s): string
+    public static function sqlQuote(#[SensitiveParameter] string $s): string
     {
         $escaped = str_replace(
             ["\\", "\0", "\n", "\r", "'", "\x1a"],
