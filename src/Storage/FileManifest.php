@@ -17,19 +17,19 @@ use SecurePayload\Exceptions\SecurePayloadException;
  */
 final class FileManifest
 {
-    private string $v;
-    private string $alg;
-    private string $fileId;
-    private string $kekId;
-    private string $wrappedDekB64;
+    private readonly string $v;
+    private readonly string $alg;
+    private readonly string $fileId;
+    private readonly string $kekId;
+    private readonly string $wrappedDekB64;
     /** @var array<string,string> */
-    private array $aadContext;
-    private int $size;
-    private string $cipherDigest;
-    private int $chunkSize;
-    private int $createdAt;
+    private readonly array $aadContext;
+    private readonly int $size;
+    private readonly string $cipherDigest;
+    private readonly int $chunkSize;
+    private readonly int $createdAt;
     /** @var array<string,string> */
-    private array $metadata;
+    private readonly array $metadata;
 
     /**
      * Konstruktor sengaja private — satu-satunya jalur pembuatan adalah

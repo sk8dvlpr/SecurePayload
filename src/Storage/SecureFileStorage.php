@@ -26,19 +26,19 @@ use SecurePayload\SecurePayload;
 final class SecureFileStorage
 {
     /** Versi format storage internal — independen dari wire protocol v3/v4. */
-    public const STORAGE_FORMAT_VERSION = '1';
+    public const string STORAGE_FORMAT_VERSION = '1';
 
-    private const DEFAULT_CHUNK_SIZE = 65536;
-    private const MIN_CHUNK = 1024;
+    private const int DEFAULT_CHUNK_SIZE = 65536;
+    private const int MIN_CHUNK = 1024;
     /** Batas atas sama dengan FileStreamService (8MiB). */
-    private const MAX_CHUNK = 8 * 1024 * 1024;
+    private const int MAX_CHUNK = 8 * 1024 * 1024;
     /** Ukuran potongan saat retrieveStream mengirim plaintext ke sink. */
-    private const SINK_CHUNK = 65536;
+    private const int SINK_CHUNK = 65536;
 
-    private Kms $kms;
-    private StorageAdapterInterface $adapter;
-    private int $chunkSize;
-    private EventEmitter $events;
+    private readonly Kms $kms;
+    private readonly StorageAdapterInterface $adapter;
+    private readonly int $chunkSize;
+    private readonly EventEmitter $events;
     /** @var callable callable():int */
     private $clock;
 
@@ -359,7 +359,7 @@ final class SecureFileStorage
      * @throws SecurePayloadException UNPROCESSABLE bila digest/ukuran tidak cocok;
      *                                UNAUTHORIZED bila AEAD auth gagal.
      */
-    private function decryptVerifiedBlob(FileManifest $m, string $dek): string
+    private function decryptVerifiedBlob(FileManifest $m, #[\SensitiveParameter] string $dek): string
     {
         $blob = $this->adapter->get($m->fileId());
         $digest = 'sha256=' . base64_encode(hash('sha256', $blob, true));
