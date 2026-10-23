@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SecurePayload\Server;
 
 use SensitiveParameter;
+use SecurePayload\Compression\PayloadCompressor;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Internal\SecurePayloadConfig;
 use SecurePayload\Protocol\Aead;

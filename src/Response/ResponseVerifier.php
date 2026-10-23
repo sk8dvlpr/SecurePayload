@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SecurePayload\Response;
 
 use SensitiveParameter;
+use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Internal\SecurePayloadConfig;
 use SecurePayload\Protocol\Aead;
 use SecurePayload\Protocol\Digest;
