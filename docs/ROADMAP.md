@@ -263,6 +263,18 @@ Phase 18 menyelesaikan backlog terjadwal.
 
 ---
 
+## Post-Audit Backlog (2026-10)
+
+1. **Protokol v5 (usulan utama)**: SEC-08 AAD context-binding, SEC-10 path canonicalization, optional SEC-02 encrypt-then-sign evaluation, `allowLegacyV4` strategy, wire-version bump + conformance fixtures v5 — gated on explicit approval.
+
+2. **Dependency remediation**: P1 (packages/symfony `composer update symfony/*` ≥6.4.46 + yaml ≥6.4.45; packages/laravel lock refresh; SHA-pin 5 actions in deploy-guide.yml & sync-composer-lock.yml), P2 (go-sdk fiber ≥2.52.13, echo ≥4.15.3, x/crypto ≥0.56.0; python-sdk PyNaCl ≥1.6.2; rn-sdk vitest ≥5.0.5; node/rn `engines.node >=22` + CI node-version 24; Dockerfile digest-pin), P3 (node-sdk fastify peer ^4→^5.12.2 — major; samakan `require.php ^8.3` + `config.platform` untuk 5 paket PHP + refresh lock).
+
+3. **QA/tooling**: PHPUnit 11 upgrade + removal of `convertDeprecationsToExceptions` (paired change, N4); optional cleanup `.phase_snapshots/` & `audit/poc/` local artifacts; dependabot coverage check; python-sdk lockfile (uv/pip-tools).
+
+4. **Ops note**: PHP runtime ≥8.3.36 (CVE-2026-109618/109619 — eksploitasi aktif), Node 20 EOL → 24.
+
+---
+
 ## Changelog Protocol
 
 Setiap phase selesai:
