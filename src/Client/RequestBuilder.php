@@ -27,6 +27,7 @@ final class RequestBuilder
     /**
      * Membangun Header Keamanan dan Body Request (Client-Side).
      *
+     * @param array<string,mixed> $payload Payload data untuk request body.
      * @param array<string,string> $extraHeaders Header tambahan yang ikut dikirim.
      *
      * @return array{0: array<string,string>, 1: string} Tuple [Headers array, Body string]
@@ -100,7 +101,12 @@ final class RequestBuilder
             $headers[SecurePayload::HX_AEAD_NONCE] = base64_encode($aeadNonce);
 
             // Output body dibungkus JSON khusus
-            return [$headers, json_encode(['__aead_b64' => $bodyB64], JSON_UNESCAPED_SLASHES)];
+            $wrapped = json_encode(['__aead_b64' => $bodyB64], JSON_UNESCAPED_SLASHES);
+            if ($wrapped === false) {
+                throw new SecurePayloadException('Gagal encode JSON payload', SecurePayloadException::BAD_REQUEST);
+            }
+
+            return [$headers, $wrapped];
         }
 
         // --- MODE: BOTH (Enkripsi + HMAC) ---
@@ -126,6 +132,9 @@ final class RequestBuilder
             );
             $ctB64 = base64_encode($ciphertext);
             $body = json_encode(['__aead_b64' => $ctB64], JSON_UNESCAPED_SLASHES);
+            if ($body === false) {
+                throw new SecurePayloadException('Gagal encode JSON payload', SecurePayloadException::BAD_REQUEST);
+            }
 
             // Digest & HMAC dihitung atas plaintext pra-AEAD (byte terkompresi bila
             // opsi compress aktif) — byte inilah yang dikirim dan diverifikasi server,

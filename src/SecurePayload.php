@@ -184,6 +184,7 @@ final class SecurePayload
     /**
      * Membangun Header Keamanan dan Body Request (Client-Side).
      *
+     * @param array<string,mixed>  $payload      Data payload yang akan dikirim.
      * @param array<string,string> $extraHeaders Header tambahan yang ikut dikirim.
      *
      * @return array{0: array<string,string>, 1: string} Tuple [Headers array, Body string]
@@ -239,6 +240,7 @@ final class SecurePayload
     /**
      * Mengirim Request HTTP secara Sederhana (helper client).
      *
+     * @param array<string,mixed>  $payload      Data payload yang akan dikirim.
      * @param array<string,string> $extraHeaders Header tambahan jika diperlukan
      *
      * @return array{status:int, headers:array<string,string>, body:mixed, error:?string}
@@ -255,6 +257,7 @@ final class SecurePayload
     /**
      * Membangun Payload Aman yang Berisi Lampiran File (Client-Side).
      *
+     * @param array<string,mixed>  $data         Field tambahan yang ikut dikirim.
      * @param array<string,string> $extraHeaders (Opsional) Header tambahan yang ikut dikirim.
      *
      * @return array{0: array<string,string>, 1: string}
@@ -269,6 +272,7 @@ final class SecurePayload
     /**
      * Mengirim File secara Aman (Client-Side).
      *
+     * @param array<string,mixed>  $data         Field tambahan yang ikut dikirim.
      * @param array<string,string> $extraHeaders (Opsional) Header tambahan curl
      *
      * @return array{status:int, headers:array<string,string>, body:mixed, error:?string}
@@ -285,9 +289,10 @@ final class SecurePayload
     /**
      * Verifikasi Request (Server-Side) - Aman, tanpa Exception.
      *
-     * @param array|string $query Query string atau array query
+     * @param array<string,string>   $headers Header request masuk.
+     * @param array<string,mixed>|string $query Query string atau array query
      *
-     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string, json?:mixed}
+     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string|null, json?:mixed}
      */
     public function verify(array $headers, string $rawBody, string $method, string $path, $query): array
     {
@@ -316,7 +321,8 @@ final class SecurePayload
     /**
      * Verifikasi Request dengan Exception jika tidak valid.
      *
-     * @param array|string $query
+     * @param array<string,string>        $headers Header request masuk.
+     * @param array<string,mixed>|string $query   Query string atau array query
      *
      * @return array{mode:string, bodyPlain:string|null, json:mixed}
      * @throws SecurePayloadException Jika verifikasi gagal.
@@ -329,7 +335,9 @@ final class SecurePayload
     /**
      * Helper Verifikasi Sederhana (Deprecated Behavior Fixed).
      *
-     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string, json:mixed}
+     * @param array<string,string> $headers Header request masuk.
+     *
+     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string|null, json?:mixed}
      */
     public function verifySimple(array $headers, string $rawBody, string $method, string $path): array
     {
@@ -339,8 +347,9 @@ final class SecurePayload
     /**
      * Verifikasi Payload File di Sisi Server.
      *
-     * @param array<string,mixed> $constraints Opsi konfigurasi pembatasan file.
-     * @param array|string        $query       Query dari request server (jangan dari header klien).
+     * @param array<string,string>        $headers     Header request masuk.
+     * @param array<string,mixed>        $constraints Opsi konfigurasi pembatasan file.
+     * @param array<string,mixed>|string $query       Query dari request server (jangan dari header klien).
      *
      * @return array{
      *   ok: bool,
@@ -435,7 +444,7 @@ final class SecurePayload
      * @param array<string,string> $headers
      * @param array<string,mixed>|string $query
      * @param array<string,mixed> $constraints
-     * @return array{ok:bool,status?:int,error?:string,verify?:array<string,mixed>,file?:array<string,mixed>}
+     * @return array{ok:bool,status?:int,error?:string,verify?:array<string,mixed>,file?:array<string,mixed>|null}
      */
     public function verifyFileStreamMultipart(
         array $headers,
@@ -466,6 +475,7 @@ final class SecurePayload
         if (!is_array($manifest)) {
             return ['ok' => false, 'status' => 422, 'error' => 'Manifest JSON tidak valid setelah verify'];
         }
+        /** @var array<string,mixed> $manifest */
 
         $encTmp = tempnam(sys_get_temp_dir(), 'sp_enc_');
         if ($encTmp === false) {
@@ -488,7 +498,8 @@ final class SecurePayload
     /**
      * Membangun Response Aman (Server-Side).
      *
-     * @param array<mixed> $payload Data response.
+     * @param array<string,string> $requestHeaders Header request masuk.
+     * @param array<string,mixed> $payload        Data response.
      *
      * @return array{0: array<string,string>, 1: string} Tuple [Headers response, Body string]
      * @throws SecurePayloadException Jika kredensial/kunci tidak tersedia atau enkripsi gagal.
@@ -501,7 +512,9 @@ final class SecurePayload
     /**
      * Verifikasi Response Aman (Client-Side) — aman, tanpa Exception.
      *
-     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string, json?:mixed}
+     * @param array<string,string> $headers Header response masuk.
+     *
+     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string|null, json?:mixed}
      */
     public function verifyResponse(array $headers, string $rawBody, string $reqNonceB64): array
     {
@@ -529,6 +542,8 @@ final class SecurePayload
 
     /**
      * Verifikasi Response dengan Exception jika tidak valid (Client-Side).
+     *
+     * @param array<string,string> $headers Header response masuk.
      *
      * @return array{mode:string, bodyPlain:string|null, json:mixed}
      * @throws SecurePayloadException Jika verifikasi gagal.
@@ -597,6 +612,11 @@ final class SecurePayload
         return Digest::bodyDigestB64($body);
     }
 
+    /**
+     * AAD untuk enkripsi REQUEST (publik untuk spesifikasi / conformance).
+     *
+     * @param array<string,string> $boundHeaders Header terikat AAD (nama => nilai).
+     */
     public static function buildRequestAeadAad(string $version, string $ts, array $boundHeaders = []): string
     {
         return Aead::buildRequestAeadAad($version, $ts, $boundHeaders);
