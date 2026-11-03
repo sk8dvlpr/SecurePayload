@@ -265,13 +265,57 @@ Phase 18 menyelesaikan backlog terjadwal.
 
 ## Post-Audit Backlog (2026-10)
 
-1. **Protokol v5 (usulan utama)**: SEC-08 AAD context-binding, SEC-10 path canonicalization, optional SEC-02 encrypt-then-sign evaluation, `allowLegacyV4` strategy, wire-version bump + conformance fixtures v5 — gated on explicit approval.
+### P0 - Segera (keamanan & blocker rilis)
 
-2. **Dependency remediation**: P1 (packages/symfony `composer update symfony/*` ≥6.4.46 + yaml ≥6.4.45; packages/laravel lock refresh; SHA-pin 5 actions in deploy-guide.yml & sync-composer-lock.yml), P2 (go-sdk fiber ≥2.52.13, echo ≥4.15.3, x/crypto ≥0.56.0; python-sdk PyNaCl ≥1.6.2; rn-sdk vitest ≥5.0.5; node/rn `engines.node >=22` + CI node-version 24; Dockerfile digest-pin), P3 (node-sdk fastify peer ^4→^5.12.2 — major; samakan `require.php ^8.3` + `config.platform` untuk 5 paket PHP + refresh lock).
+| Item | Temuan | Owner | Effort | Kriteria selesai |
+|---|---|---|---|---|
+| Remediasi lockfile `packages/symfony` | CVE-2026-108082 (http-foundation), CVE-2026-109413 (yaml); lock di 6.4.42 | backend | S | `composer audit` paket bersih, lockfile di-commit |
+| Refresh lockfile `packages/laravel` | 19 advisori dev-deps (framework/commonmark/flysystem) | backend | S | audit paket bersih |
+| SHA-pin 5 action tersisa | `deploy-guide.yml`, `sync-composer-lock.yml` | devops | S | tidak ada `uses: ...@vN` |
+| Ops: PHP runtime >= 8.3.36 | CVE-2026-109618/109619 (php-src, eksploitasi aktif) | ops | S | `php -v` dev/prod >= 8.3.36 |
 
-3. **QA/tooling**: PHPUnit 11 upgrade + removal of `convertDeprecationsToExceptions` (paired change, N4); optional cleanup `.phase_snapshots/` & `audit/poc/` local artifacts; dependabot coverage check; python-sdk lockfile (uv/pip-tools).
+### P1 - Rilis berikutnya (4.0.0, protokol v5)
 
-4. **Ops note**: PHP runtime ≥8.3.36 (CVE-2026-109618/109619 — eksploitasi aktif), Node 20 EOL → 24.
+- Protokol v5: SEC-01/SEC-08 AAD context-binding, SEC-10 path canonicalization, evaluasi SEC-02 (encrypt-then-sign), strategi `allowLegacyV4`, bump versi kawat + conformance fixtures v5. Gated pada persetujuan eksplisit.
+- Rilis mayor 4.0.0: minimum PHP 8.3, default fail-closed, entry `UPGRADE.md` lengkap.
+
+### P2 - Peningkatan kualitas & DX
+
+- PHPUnit 11 + hapus `convertDeprecationsToExceptions` (N4, paired change).
+- go-sdk: `fiber` >= 2.52.13, `echo` >= 4.15.3, `x/crypto` >= 0.56.0.
+- python-sdk: PyNaCl >= 1.6.2 (libsodium build pasca-fix CVE-2025-69277) + lockfile (uv/pip-tools).
+- rn-sdk: vitest >= 5.0.5; node-sdk & rn-sdk: `engines.node >= 22`; CI `node-version: 24`.
+- 5 paket PHP: `require.php ^8.3` + `config.platform.php` + refresh lock.
+- node-sdk: peer fastify `^5.12.2` (major bundel, butuh catatan UPGRADE).
+- dependabot: tambah rn-sdk (npm) dan python ecosystem.
+- Dockerfile `packages/envoy-authz`: digest-pin base image.
+- Bersih-bersih artefak lokal: `.phase_snapshots/`, `audit/poc/`.
+
+### P3 - Fitur & ekosistem
+
+- RedisReplayStore (contoh + resep `SET NX EX`), PSR-15 middleware, rotasi kunci otomatis KMS, observability ramah-cardinality, multi-DB `DbKeyProvider`, benchmark.
+
+### Milestone Rilis
+
+| Versi | Target | Isi | Risiko | Rollback |
+|---|---|---|---|---|
+| 4.0.0 | 2026-Q4 | Min PHP 8.3, protokol v5 (SEC-01/SEC-08, SEC-10), fail-closed default | breaking wire v4->v5 | `allowLegacyV4=true` + pin klien v4 |
+| 4.1.0 | 2027-Q1 | remediasi dependensi + PHPUnit 11 | rendah | revert lockfile |
+| 4.2.0 | 2027-Q2 | DX/tooling + middleware | rendah | tanpa perubahan wire |
+
+### Quick Wins (< 1 jam) vs Investasi Besar
+
+- Quick wins: SHA-pin actions, scripts composer (`analyse`/`cs-check`/`audit`), refresh lock paket PHP, bump engines/CI Node, pin PyNaCl.
+- Investasi besar: protokol v5 + fixtures lintas-versi, mutation testing, PSR-15 middleware, rotasi kunci KMS.
+
+### Definition of Done per Milestone
+
+- Suite hijau di PHP 8.3/8.4/8.5 tanpa deprecation.
+- PHPStan level max lulus.
+- Conformance v3/v4 (dan v5 saat rilis) byte-exact.
+- README/UPGRADE/SECURITY/CHANGELOG akurat dan contoh tervalidasi.
+- `composer audit` bersih, atau sisa temuan terdokumentasi dengan mitigasi.
+- Setiap fix punya test regresi + review kode.
 
 ---
 

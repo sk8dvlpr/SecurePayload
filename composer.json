@@ -47,7 +47,10 @@
   "scripts": {
     "test": "vendor/bin/phpunit",
     "stan": "vendor/bin/phpstan analyse -c phpstan.neon",
-    "lint": "find src -name '*.php' -print0 | xargs -0 -n1 php -l"
+    "analyse": "@stan",
+    "lint": "php tools/lint.php",
+    "cs-check": "@lint",
+    "audit": "composer audit --locked"
   },
   "config": {
     "platform": {
