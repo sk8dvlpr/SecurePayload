@@ -71,7 +71,7 @@ final class DoctorChecks
         $out = [];
         foreach ($_ENV as $name => $value) {
             if (is_string($name) && str_starts_with($name, 'SECURE_')) {
-                $out[$name] = is_string($value) ? $value : (string) $value;
+                $out[$name] = is_string($value) ? $value : (is_scalar($value) ? (string) $value : '');
             }
         }
         // getenv() menangkap var yang diset di luar $_ENV (mis. SetEnvironmentVariable /
@@ -91,10 +91,13 @@ final class DoctorChecks
      * operator melihat seluruh temuan sekaligus, bukan berulang kali.
      *
      * @param array<string,mixed> $env
+     *
+     * @return array{name:string,level:'ok'|'warn'|'fail',detail:string}
      */
     private function checkKeks(array $env): array
     {
-        $rawList = trim((string) ($env['SECURE_KEKS'] ?? ''));
+        $kekList = $env['SECURE_KEKS'] ?? '';
+        $rawList = trim(is_scalar($kekList) ? (string) $kekList : '');
         $ids = array_values(array_filter(array_map('trim', explode(',', $rawList)), static fn (string $s): bool => $s !== ''));
 
         if ($ids === []) {
@@ -131,12 +134,14 @@ final class DoctorChecks
      * dengan secret < 32 karakter (desain: fail keras, bukan sekadar warn).
      *
      * @param array<string,mixed> $env
+     * @param array<string,mixed> $options
      *
      * @return list<array{name:string,level:'ok'|'warn'|'fail',detail:string}>
      */
     private function checkHmacSecrets(array $env, array $options): array
     {
-        $prefix = (string) ($options['secret_env_prefix'] ?? 'SECUREPAYLOAD_');
+        $prefixRaw = $options['secret_env_prefix'] ?? 'SECUREPAYLOAD_';
+        $prefix = is_scalar($prefixRaw) ? (string) $prefixRaw : 'SECUREPAYLOAD_';
         $pattern = '/^' . preg_quote($prefix, '/') . '[A-Za-z0-9_]+_HMAC_SECRET$/';
 
         $found = 0;
@@ -146,7 +151,7 @@ final class DoctorChecks
                 continue;
             }
             $found++;
-            $len = strlen((string) $value);
+            $len = strlen(is_scalar($value) ? (string) $value : '');
             if ($len < 32) {
                 $bad[] = "$name terlalu pendek ($len < 32 karakter)";
             }
@@ -163,6 +168,8 @@ final class DoctorChecks
 
     /**
      * Check 3: direktori storage — writable dan permission <= 0770.
+     *
+     * @param array<string,mixed> $options
      *
      * @return array{name:string,level:'ok'|'warn'|'fail',detail:string}
      */
@@ -188,6 +195,8 @@ final class DoctorChecks
     /**
      * Check 4: replayStore multi-server (heuristik, WARN bukan FAIL — tidak overclaim).
      *
+     * @param array<string,mixed> $options
+     *
      * @return array{name:string,level:'ok'|'warn'|'fail',detail:string}
      */
     private function checkReplayStore(array $options): array
@@ -196,7 +205,8 @@ final class DoctorChecks
         if (!$multiServer) {
             return ['name' => 'replay_store', 'level' => 'ok', 'detail' => 'Dilewati (multi_server tidak diaktifkan).'];
         }
-        $hint = strtolower((string) ($options['replay_store_hint'] ?? ''));
+        $hintRaw = $options['replay_store_hint'] ?? '';
+        $hint = strtolower(is_scalar($hintRaw) ? (string) $hintRaw : '');
         if (str_contains($hint, 'redis') || str_contains($hint, 'memcached')) {
             return ['name' => 'replay_store', 'level' => 'ok', 'detail' => "Indikasi replayStore eksternal terdeteksi ('$hint')."];
         }
@@ -210,6 +220,8 @@ final class DoctorChecks
      *
      * Tanpa opsi pdo -> dilewati ('ok'). Kolom/tabel lifecycle belum terpasang -> dilewati.
      *
+     * @param array<string,mixed> $options
+     *
      * @return list<array{name:string,level:'ok'|'warn'|'fail',detail:string}>
      */
     private function checkRetentionVsDestroy(array $options): array
@@ -219,9 +231,18 @@ final class DoctorChecks
             return [['name' => 'retention_vs_destroy', 'level' => 'ok', 'detail' => 'Dilewati (opsi pdo tidak diset).']];
         }
 
-        $table = $this->qIdentifier((string) ($options['table'] ?? 'secure_keys'));
-        $retentionDays = (int) ($options['retention_days'] ?? 90);
-        $now = isset($options['now']) ? (int) $options['now'] : time();
+        $tableRaw = $options['table'] ?? 'secure_keys';
+        $table = $this->qIdentifier(is_scalar($tableRaw) ? (string) $tableRaw : 'secure_keys');
+        $retentionRaw = $options['retention_days'] ?? 90;
+        if (is_int($retentionRaw)) {
+            $retentionDays = $retentionRaw;
+        } elseif (is_string($retentionRaw)) {
+            $retentionDays = (int) $retentionRaw;
+        } else {
+            $retentionDays = 90;
+        }
+        $nowRaw = $options['now'] ?? null;
+        $now = is_int($nowRaw) ? $nowRaw : (is_string($nowRaw) ? (int) $nowRaw : time());
         $threshold = $now + max(0, $retentionDays) * 86400;
 
         try {
@@ -247,10 +268,20 @@ final class DoctorChecks
         $entries = [];
         $shown = array_slice($rows, 0, self::RETENTION_MAX_ROWS);
         foreach ($shown as $row) {
-            $cid = (string) ($row['client_id'] ?? '?');
-            $kid = (string) ($row['key_id'] ?? '?');
-            $status = ((string) ($row['status'] ?? '')) ?: 'active';
-            $destroyAfter = (int) $row['destroy_after'];
+            $cidRaw = $row['client_id'] ?? null;
+            $cid = is_string($cidRaw) && $cidRaw !== '' ? $cidRaw : '?';
+            $kidRaw = $row['key_id'] ?? null;
+            $kid = is_string($kidRaw) && $kidRaw !== '' ? $kidRaw : '?';
+            $statusRaw = $row['status'] ?? null;
+            $status = is_string($statusRaw) && $statusRaw !== '' ? $statusRaw : 'active';
+            $destroyRaw = $row['destroy_after'] ?? null;
+            if (is_int($destroyRaw)) {
+                $destroyAfter = $destroyRaw;
+            } elseif (is_string($destroyRaw)) {
+                $destroyAfter = (int) $destroyRaw;
+            } else {
+                $destroyAfter = 0;
+            }
             $entries[] = [
                 'name' => 'retention_vs_destroy',
                 'level' => 'warn',
