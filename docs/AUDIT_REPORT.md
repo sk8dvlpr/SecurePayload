@@ -1,8 +1,8 @@
 # AUDIT REPORT — SecurePayload Mega-Audit Fase 0–7
 
-**Tanggal eksekusi:** 2026-10-23 → 2026-11-03
+**Tanggal eksekusi:** 2026-10-23 → 2026-11-03 (update remediasi dependensi: 2026-12-17)
 **Branch:** `audit/phase-0-baseline` (read-only, no push)
-**Commit vs main:** 60 commit (terverifikasi via `git log --oneline main..HEAD`)
+**Commit vs main:** 61 commit (terverifikasi via `git log --oneline main..HEAD`)
 **Status:** final deliverable — read-only branch, no push
 
 ---
@@ -10,9 +10,9 @@
 ## 1. Ringkasan Eksekutif
 
 - **Lingkup:** mega-audit penuh dari Fase 0 (baseline) sampai Fase 7 (final audit + penutupan gap), mencakup 7 fase sequensial.
-- **Hasil uji:** **671 test / 2486 assertions OK**, 0 failure, 0 error, 4 skipped (2 brotli env + 2 symlink env), 10 PHPUnit deprecation (tool-internal). Baseline 600/1607 → **+71 test ditambahkan**.
-- **PHP runtime:** verifikasi lokal menunjukkan perlu upgrade ke **≥8.3.36** (CVE-2026-109618/109619 — php-src, eksploitasi aktif; PHP 8.3.30 belum cukup).
-- **Verdict akhir:** **LULUS** — seluruh temuan non-protokol diimplementasikan dan diverifikasi; perubahan wire-impacting ditunda ke protokol v5 menunggu persetujuan eksplisit.
+- **Hasil uji:** **671 test / 2486 assertions OK**, 0 failure, 0 error, 4 skipped (2 brotli env + 2 symlink env), 10 PHPUnit deprecation (tool-internal) — lulus di PHP 8.3.30 dan PHP 8.5.12 (patched). Baseline 600/1607 → **+71 test ditambahkan**.
+- **PHP runtime:** wajib patch ke **≥8.3.36 / ≥8.4.27 / ≥8.5.12** (CVE-2026-109618/109619 — php-src, eksploitasi aktif). Lokal default PHP 8.5.12 (patched) + 8.4.27 tersedia; requirement didokumentasikan di README/SECURITY/UPGRADE; runtime produksi tetap tanggung jawab ops.
+- **Verdict akhir:** **LULUS** — seluruh temuan non-protokol diimplementasikan, diverifikasi, dan remediasi dependensi P0–P3 dieksekusi (audit bersih semua ekosistem); perubahan wire-impacting ditunda ke protokol v5 menunggu persetujuan eksplisit.
 
 ---
 
@@ -22,9 +22,9 @@
 |---|---|---|
 | Kode library (`src/`) | **Rendah** | 12 fix keamanan landed + suite regresi; tidak ada temuan kritis terbuka pada jalur yang dipakai default |
 | Desain protokol | **Sedang** | SEC-01/SEC-08 (AAD context-binding) & SEC-10 (path canonicalization) belum ditutup — butuh protokol v5 |
-| Supply chain / dependensi | **Sedang** | 15 temuan lintas ekosistem, remediasi P0–P3 belum dieksekusi; tidak ada CVE kritis pada dependensi runtime root |
-| Runtime / operasional | **Tinggi** | PHP 8.3.30 < 8.3.36 (CVE-2026-109618/109619, eksploitasi aktif) — di luar kode, wajib patch |
-| **Agregat** | **Sedang** | Tidak ada blocker untuk pemakaian non-protokol-v5; risiko operasional bergantung patch runtime |
+| Supply chain / dependensi | **Rendah** | 15 temuan lintas ekosistem diremediasi 2026-12-17: `composer audit` bersih root + 5 paket, `npm audit` 0 (node/rn), PyNaCl 1.6.2, Go `govulncheck` bersih dengan toolchain 1.26.12; actions SHA-pinned |
+| Runtime / operasional | **Sedang** (turun dari Tinggi) | Lokal: PHP patched 8.5.12 default + 8.4.27 tersedia (suite lulus 8.5.12); produksi tetap wajib patch ≥8.3.36/8.4.27/8.5.12 |
+| **Agregat** | **Sedang** | Tidak ada blocker untuk pemakaian non-protokol-v5; sisa risiko utama = protokol v5 pending approval + kepatuhan patch runtime produksi |
 
 Skor dinilai kualitatif (Dampak × Kemungkinan) per area, bukan CVSS agregat. Rincian per temuan: `docs/audit/01-security-findings.md` dan `docs/audit/07-gap-closure.md`.
 
@@ -59,7 +59,7 @@ Skor dinilai kualitatif (Dampak × Kemungkinan) per area, bukan CVSS agregat. Ri
 | 2 | Migrasi PHP 8.3 | `php:^8.3`, ext-sodium → require, PHPUnit 10.5.66 | `02-php83-migration.md` |
 | 3 | Modernisasi kode | 43 file `src/` diupdate, `#[\SensitiveParameter]`, readonly, typed const | `03-modernization-log.md` |
 | 4 | Perbaikan keamanan non-protokol | 8 fix commit, suite 641/1720 OK, KM-1 dokumentasi | `04-fixes.md` |
-| 5 | Audit dependensi | 15 temuan lintas ekosistem, P0–P3 diprioritaskan, belum dieksekusi | `05-dependency-audit.md` |
+| 5 | Audit dependensi | 15 temuan lintas ekosistem, P0–P3 diprioritaskan; **remediasi dieksekusi 2026-12-17** (lihat §8 + `05-dependency-audit.md` §6) | `05-dependency-audit.md` |
 | 6 | QA & verifikasi sisa | 665/1860 OK, 4 fix kode, sisa dipindah ke Fase 7 | `06-qa-docs.md` |
 | 7 | Laporan final + penutupan gap | `AUDIT_REPORT.md` + ROADMAP P0–P3 + `07-gap-closure.md`; gap ditutup: PHPStan level 9, coverage terukur 86,30%, Infection baseline, composer-unused/require-checker/lisensi, test README + fuzz + race (671/2486 OK) | `07-gap-closure.md` |
 
@@ -121,31 +121,33 @@ Verifikasi ulang terhadap kode HEAD. Rincian bukti file:line: `docs/audit/07-gap
 | SEC-01/SEC-08 — AAD tidak mengikat `method`/`path`/`query`/`keyId` secara default | Sedang | Rendah | Ditunda ke protokol v5; mitigasi parsial: nonce terikat context |
 | SEC-10 — canonicalization path | Sedang | Rendah | Ditunda ke protokol v5 |
 | SEC-04 residual — PSR-16 store non-atomik | Sedang | Tergantung implementasi store | Dokumentasi `UPGRADE.md` + rekomendasi `requireAtomic=true` |
-| Dependensi P0–P3 belum dieksekusi | Sedang | Sedang | Backlog ROADMAP P0–P3 |
-| Runtime PHP < 8.3.36 | Tinggi | Sedang–Tinggi (eksploitasi aktif) | Tindakan operasional, bukan patch library |
+| Dependensi P0–P3 | ✅ Diremediasi 2026-12-17 — detail §8 dan `05-dependency-audit.md` §6 |
+| Runtime PHP < 8.3.36 | Lokal: default 8.5.12 (patched), 8.4.27 tersedia, suite lulus 8.5.12; requirement `≥8.3.36 / ≥8.4.27 / ≥8.5.12` didokumentasikan. Upgrade runtime produksi = tindakan ops (di luar repo) |
 | KM-1 / KM-3 — zeroization & file nonce | Rendah | Rendah | Trade-off terdokumentasi |
 
 ---
 
 ## 8. Hasil Audit Dependensi
 
-Ringkasan (detail per ekosistem + tabel `paket|versi|CVE|severity|action` di `docs/audit/05-dependency-audit.md`):
+Ringkasan eksekusi remediasi 2026-12-17 (detail per ekosistem + tabel `paket|versi|CVE|severity|action` di `docs/audit/05-dependency-audit.md` §1 dan §6):
 
-- **Composer root:** bersih pada saat audit; `composer audit` dijadikan script (`composer audit:deps`, wrap `composer audit --locked`).
-- **packages/symfony & packages/laravel:** lockfile tertinggal (symfony/http-foundation, yaml; 19 advisori dev-deps) → P0.
-- **npm (node-sdk, rn-sdk):** fastify 4.x (peer, 8+ advisori) & vitest 2.x di rn-sdk (critical) → P2/P3.
-- **Go SDK:** `fiber`, `echo`, `x/crypto` di bawah versi patch → P2.
-- **Python SDK:** PyNaCl < 1.6.2 (libsodium build pasca-fix) → P2.
-- **GitHub Actions/infra:** 5 action masih floating tag (`deploy-guide.yml`, `sync-composer-lock.yml`); Dockerfile base image belum digest-pin.
-
-Tidak ada perubahan dependensi yang dieksekusi pada audit ini — seluruh remediasi berstatus backlog dengan prioritas dan kriteria selesai di `docs/ROADMAP.md` §Post-Audit Backlog.
+- **Composer root:** `composer audit --locked` bersih; script `composer audit:deps`.
+- **packages/symfony:** `symfony/*` di-upgrade ke **7.4.27**; `composer audit --locked` bersih.
+- **packages/laravel:** Laravel **13.48**, Testbench **11.4**, PHPUnit **11.5.58**, commonmark/flysystem terbaru; `composer audit --locked` bersih (sebelumnya 35 advisori pada lock lama incl. laravel framework dev-branch).
+- **packages/ci4, slim, cli:** lockfile di-refresh; `composer audit --locked` bersih.
+- **Node SDK:** peer + dev `fastify` **^5.12.2** (resolved 5.12.10), vitest 5.1.2; `npm audit` **0**; 26 test lulus. Transitive `express`/`qs`/`semver`/`body-parser` ikut naik (express 4.22.3, body-parser 1.20.9, qs 6.16.3, semver 7.8.6).
+- **React Native SDK:** vitest **5.1.2**; `npm audit` **0**; 65 test lulus. Kedua SDK: `engines.node >= 22.12`, CI Node 24.
+- **Go SDK + envoy-authz:** `fiber` **2.52.16**, `echo` **4.16.6**, `x/crypto` **0.62.0**; transitive `brotli`/`fasthttp`/`compress` dipatch sesuai advisory terbaru (go1.26.5 stdlib + module advisories ditemukan lewat `govulncheck` 2026-12-17); `go` directive **1.26.12**; `go test`, `go vet`, `govulncheck` bersih.
+- **Python SDK:** PyNaCl **>=1.6.2** (resolved 1.6.2); 25 test lulus (venv terisolasi).
+- **GitHub Actions/infra:** 5 action yang tersisa (`deploy-guide`, `sync-composer-lock`) di-pin ke commit SHA; Dockerfile envoy-authz digest-pin `golang:1.26.12-alpine` + `alpine:3.25`; dependabot ditambah rn-sdk (npm) + python-sdk (pip).
+- Tidak ada perubahan wire format maupun API library dari remediasi ini.
 
 ---
 
 ## 9. Dampak Advisori PHP
 
 - **CVE-2026-109618 / CVE-2026-109619** ("PHP2Shell") adalah **CVE php-src**, bukan Node.js (diverifikasi ke GHSA + CISA KEV, lihat §10). Mitigasi: **runtime PHP ≥ 8.3.36**.
-- Lingkungan audit lokal: PHP **8.3.30** — belum memenuhi ambang patch; seluruh test dijalankan di binary tersebut sehingga hasil uji tetap valid sebagai bukti perilaku kode, bukan bukti keamanan runtime.
+- Lingkungan audit lokal semula PHP **8.3.30** (di bawah ambang patch); setelah remediasi 2026-12-17 tersedia PHP **8.4.27** dan **8.5.12** (keduanya patched) dengan default **8.5.12** — suite dijalankan ulang dan lulus di 8.5.12 (selain baseline 8.3.30). Hasil uji tetap bukti perilaku kode; kepatuhan patch runtime produksi tetap tanggung jawab ops.
 - CI mencakup matrix 8.3/8.4/8.5 + nightly `continue-on-error` dengan `error_reporting=32767` sebagai gerbang deprecation.
 - Tidak ada advisori PHP lain yang berdampak langsung ke library pada rentang versi yang didukung.
 
@@ -153,7 +155,7 @@ Tidak ada perubahan dependensi yang dieksekusi pada audit ini — seluruh remedi
 
 ## 10. Verified Claims (external-grade)
 
-- **CVE-2026-109618/109619** murni CVE php-src ("PHP2Shell", bukan Node.js) → **runtime PHP ≥8.3.36** wajib. Lokal di Laragon adalah PHP 8.3.30 (belum cukup).
+- **CVE-2026-109618/109619** murni CVE php-src ("PHP2Shell", bukan Node.js) → **runtime PHP ≥8.3.36 / ≥8.4.27 / ≥8.5.12** wajib. Lokal Laragon default PHP 8.5.12 (patched); 8.4.27 tersedia; 8.3.30 tetap belum cukup.
 - **Node 20 EOL** 2026-04-30 → target **Node 24** (LTS, EOL 2028-04-30).
 - Detail per-ekosistem CVE → lihat `05-dependency-audit.md`.
 - Semua advisori diverifikasi melalui `composer audit`, registry.npmjs.org, GHSA, php.net.
@@ -164,14 +166,16 @@ Tidak ada perubahan dependensi yang dieksekusi pada audit ini — seluruh remedi
 
 | ID | Alasan |
 |----|--------|
-| SEC-08 + SEC-10 | Protokol v5, approval pending — AAD context-binding & path canonicalization wire-impacting |
+| SEC-01/SEC-08 + SEC-10 | Protokol v5, approval pending — AAD context-binding & path canonicalization wire-impacting (mengubah format kawat → butuh versi protokol baru) |
 | SEC-02 | Order sign-then-encrypt → evaluasi encrypt-then-sign di protokol v5, atau dokumentasi trade-off |
 | KM-1 | Mitigasi via UPGRADE.md — dokumentasi tegas + rekomendasi `requireAtomic=true` produksi multi-server |
 | KM-3 | Trade-off dokumentasi — string PHP immutable, semantic audit butuh untuk zeroization nyata |
-| Dependensi P0–P3 | Dari Fase 5, belum dieksekusi (butuh lane terpisah) |
 | Coverage 86,30% < klaim basi ~93% | Klaim 93% tidak pernah terverifikasi lokal; hasil ukur aktual via Xdebug 3.5.1 PHP 8.4.12 tercatat di `07-gap-closure.md` §4. Selisih di adapter opsional/jalur error (`ReplayGuard` 61%, `PayloadCompressor` 59%, adapter KMS/Storage) |
 | Mutation testing ReplayGuard MSI 60% | Infection baseline baru; jalur GC/fallback file perlu test tambahan sebelum dijadikan gerbang CI |
-| Upgrade PHPUnit 11 | `phpunit.xml.dist` kini schema PHPUnit 10.5 (`failOnDeprecation="true"`); upgrade versi tool dievaluasi terpisah |
+| Upgrade PHPUnit 11 (root) | `phpunit.xml.dist` kini schema PHPUnit 10.5 (`failOnDeprecation="true"`); root masih PHPUnit 10.5, `packages/laravel` sudah 11.5.58 |
+| Fiber v2 deprecated upstream | `gofiber/fiber/v2` 2.52.16 adalah patch terakhir yang dipakai; migrasi ke Fiber v3 = breaking change, backlog terpisah |
+| Python SDK lockfile | `pynacl>=1.6.2` sudah dipin minimum; lockfile deterministik (uv/pip-tools) belum ditambahkan |
+| Runtime produksi PHP | Requirement `≥8.3.36 / ≥8.4.27 / ≥8.5.12` didokumentasikan; upgrade dev/prod = tindakan ops di luar repo |
 | `.phase_snapshots/` + `audit/poc/` | Artefak disk lokal; dilaporkan, tidak dihapus tanpa mandat |
 
 ---
@@ -196,12 +200,17 @@ Rekomendasi: sebelum rilis mayor yang memuat protokol v5, pertimbangkan pentest 
 
 ## 14. Final Verification
 
-- **PHPUnit:** `Tests: 671, Assertions: 2486, PHPUnit Deprecations: 10, Skipped: 4.` — 0 failure, 0 error (PHP 8.3.30 + `-d error_reporting=32767`).
-- **PHPStan:** `[OK] No errors` — level 9 (max), `phpstan.neon`, tanpa baseline/`@phpstan-ignore`.
+- **PHPUnit:** `Tests: 671, Assertions: 2486, PHPUnit Deprecations: 10, Skipped: 4.` — 0 failure, 0 error, exit 0 (PHP 8.3.30 dan PHP 8.5.12 patched + `-d error_reporting=32767`; 2 deprecation `setAccessible()` di test PHP 8.5 dihapus).
+- **PHPStan:** `[OK] No errors` — root level 9 (max), 5 paket integrasi level 5, tanpa baseline/`@phpstan-ignore`.
 - **Coverage:** `Lines: 86.30% (3264/3782)`, `Methods: 66.76% (235/352)` (PHP 8.4.12 + Xdebug 3.5.1) — di bawah klaim basi ~93%, detail §11 dan `07-gap-closure.md` §4.
-- **Lint:** `php tools/lint.php` → 60 file diperiksa, 0 gagal.
-- **Tooling dev:** Infection 0.35.16 (sampel `Canonical` Covered MSI 92%, `ReplayGuard` 60%), composer-unused 0.9.9 (0 unused), composer-require-checker 4.17.0 (0 unknown symbol), `composer audit --locked` bersih, lisensi MIT 34 + BSD-3-Clause 25.
-- Seluruh verifikasi di atas dijalankan mandiri oleh orchestrator dengan binary PHP 8.3.30 / 8.4.12 (Laragon), bukan dari klaim subagent.
+- **Lint:** `php tools/lint.php` → 60 file diperiksa, 0 gagal. `composer validate --no-check-publish` valid.
+- **Paket PHP:** symfony 3 test, laravel 4 test, ci4 3 test, slim 2 test, cli 3 test — semua lulus (PHP 8.5.12) + PHPStan 0 error; `composer audit --locked` bersih di kelima paket + root.
+- **Node SDK / RN SDK:** vitest 5.1.2 — node-sdk 26 test (5 file) lulus, rn-sdk 65 test (4 file) lulus; `tsc --noEmit` lulus; `npm audit` 0 (fastify 5.12.10, express 4.22.3, body-parser 1.20.9, qs 6.16.3, semver 7.8.6, vite 8.4.4).
+- **Go SDK / envoy-authz:** `go test ./...` lulus, `go vet ./...` lulus, `govulncheck` → `No vulnerabilities found.` dengan toolchain **go1.26.12** (fiber 2.52.16, echo 4.16.6, x/crypto 0.62.0).
+- **Python SDK:** pytest 25 passed di venv Python 3.13 dengan PyNaCl **1.6.2**.
+- **Tooling dev:** Infection 0.35.16 (sampel `Canonical` Covered MSI 92%, `ReplayGuard` 60%), composer-unused 0.9.9 (0 unused), composer-require-checker 4.17.0 (0 unknown symbol), lisensi MIT 34 + BSD-3-Clause 25.
+- **Workflows/Docker:** semua `uses:` di-pin ke commit SHA (0 floating tag); Dockerfile envoy-authz `golang:1.26.12-alpine@sha256:d343…` + `alpine:3.25@sha256:deac…` (build Docker tidak dijalankan — daemon lokal tidak aktif).
+- Seluruh verifikasi di atas dijalankan mandiri oleh orchestrator dengan binary PHP 8.3.30 / 8.5.12 (Laragon), Node 24.14.0, Go 1.26.12, Python 3.13.0 — bukan dari klaim subagent.
 
 ---
 

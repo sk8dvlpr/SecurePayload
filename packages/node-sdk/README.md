@@ -38,8 +38,10 @@ app.post('/webhook', express.raw({ type: '*/*' }), verifySecurePayload(server), 
 ## Fastify plugin
 
 ```bash
-npm i fastify
+npm i fastify@^5.12.2
 ```
+
+> Peer dependency: `fastify ^5.12.2` (Fastify 4 tidak lagi didukung).
 
 ```ts
 import Fastify from 'fastify';

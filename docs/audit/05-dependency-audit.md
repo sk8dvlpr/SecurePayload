@@ -85,3 +85,24 @@ Tabel anomali lengkap dari explorer (15 item) terkonsolidasi ke §1–§2 di ata
 - **Clean runtime crypto**: semua dep kripto inti (tweetnacl, @stablelib, @noble/hashes, fastify-plugin, gin) — tak ada advisori.
 - **Risiko nyata paling tinggi**: lockfile packages/symfony (2 CVE termasuk ReDoS), x/crypto 0.31.0 di Go SDK (batch 20+ advisori, walau bukan di jalur ed25519), vitest 2.x rn-sdk (critical dev-server), Node 20 EOL, dan **PHP runtime lokal/prod < 8.3.36 (PHP2Shell aktif di alam liar)**.
 - Semua remediasi yang tersurat bersifat bump versi/refresh lock — tidak mengubah wire format maupun API library.
+
+## 6. Status remediasi (dieksekusi 2026-12-17)
+
+> Verifikasi ulang advisori per 2026-12-17 — beberapa advisory baru muncul setelah audit 2026-10-23 (Laravel framework 12.77/13.46, Go stdlib go1.26.12 + module advisori brotli/fasthttp/compress, npm transitive express). Semua di bawah sudah diremediasi.
+
+| Ekosistem | Perubahan | Verifikasi |
+|---|---|---|
+| Root composer | `composer audit:deps` (`composer audit --locked`) | bersih |
+| `packages/symfony` | lock refresh → `symfony/*` 7.4.27 | `composer audit --locked`: bersih; 3 test + PHPStan lulus |
+| `packages/laravel` | require-dev diperluas ke Testbench 10/11 + PHPUnit 11; resolved Laravel 13.48.0, Testbench 11.4.0, PHPUnit 11.5.58, commonmark/flysystem terbaru | `composer audit --locked`: bersih; 4 test + PHPStan lulus |
+| `packages/ci4`, `slim`, `cli` | `require.php ^8.3` + `config.platform.php=8.3.0` + refresh lock | audit bersih; test + PHPStan lulus |
+| `packages/node-sdk` | peer+dev `fastify ^5.12.2` (5.12.10), vitest 5.1.2, `engines.node >=22.12`; lock refresh termasuk express 4.22.3 / body-parser 1.20.9 / qs 6.16.3 / semver 7.8.6 | `npm audit`: 0; lint + 26 test lulus |
+| `packages/rn-sdk` | vitest `^5.1.2`, `engines.node >=22.12`, lock regenerate (vitest 5.1.2, vite 8.4.4) | `npm audit`: 0; lint + 65 test lulus |
+| `packages/go-sdk` | fiber 2.52.16, echo 4.16.6, x/crypto 0.62.0; `go get` transitive brotli/fasthttp/compress ke versi fixed; `go` directive 1.26.12 | `go test`/`go vet` lulus; `govulncheck` (go1.26.12): **No vulnerabilities found** |
+| `packages/envoy-authz` | go directive 1.26.12 + tidy (x/crypto 0.62.0); Dockerfile digest-pin `golang:1.26.12-alpine@sha256:d3438925…` + `alpine:3.25@sha256:deacde40…` | `go test`/`go vet`/`govulncheck` bersih; `docker build` tidak dijalankan (daemon lokal tidak aktif) |
+| `packages/python-sdk` | `pynacl>=1.6.2` | venv install PyNaCl 1.6.2; pytest 25 passed |
+| CI / Actions | `deploy-guide.yml` + `sync-composer-lock.yml` 5 action di-pin commit SHA; CI Node 20→24, Go 1.22→1.26.12, sync PHP 8.2→8.3 | grep 0 floating `uses: ...@vN` |
+| Dependabot | tambah `packages/rn-sdk` (npm) + `packages/python-sdk` (pip) | file valid YAML (UTF-8) |
+| Runtime PHP | requirement `≥8.3.36 / ≥8.4.27 / ≥8.5.12` didokumentasikan (README/SECURITY/UPGRADE); lokal default 8.5.12 patched | root suite lulus di PHP 8.5.12 & 8.3.30; prod = ops |
+
+**Catatan drift yang belum dieksekusi (non-CVE):** lockfile deterministik Python (uv/pip-tools), migrasi Fiber v2→v3 (v2 deprecated upstream), hapus artefak lokal `.phase_snapshots/`/`audit/poc/`.

@@ -35,14 +35,14 @@ Library: `sk8dvlpr/securepayload` v3.2.1 | Protocol version: `4`
 - Regenerate protocol fixtures (needs ext-sodium; deterministic, fixed clock/nonce): `php tools/generate-protocol-fixtures.php`
 - Reindex GitNexus: `node .gitnexus/run.cjs analyze`
 
-Local toolchain in this environment: PHP 8.3.30 (ext-sodium: yes), Composer 2.9.4, PHPUnit 10.5.66, PHPStan 2.3.1, Infection 0.35.16, composer-unused 0.9.9
+Local toolchain in this environment: PHP default 8.5.12 (patched; ext-sodium: yes) — juga tersedia PHP 8.4.27 (patched) dan 8.3.30 (belum patch CVE-2026-109618/109619); test suite diverifikasi di 8.3.30 & 8.5.12. Composer 2.9.4, PHPUnit 10.5.66 (root) / 11.5.58 (packages/laravel), PHPStan 2.3.1, Infection 0.35.16, composer-unused 0.9.9, Node 24.14.0, npm 11.21.1, Go local 1.26.5 (auto-download toolchain 1.26.12 via go directive), Python 3.13.0.
 
 ## Testing & CI quirks
 
 - 4 test suites in `tests/` — `Unit`, `Integration`, `Security`, `Conformance` (74 test files). No network/service dependencies: tests are in-process round-trips; KMS uses injected clients.
 - Only hard environment requirement: **ext-sodium** (AEAD/Ed25519). No real KMS or network needed for `composer test`.
 - Conformance fixtures: `docs/fixtures/v3/` (`keys/`, `primitive/`, `wire/`, `negative/`) + `docs/fixtures/v4/`, loaded via `tests/Conformance/FixtureLoader.php`; generated deterministically by `tools/generate-protocol-fixtures.php`. Node/Go SDKs are byte-exact against v3.
-- CI (`.github/workflows/ci.yml`): 4 jobs — `build` (PHP 8.0–8.3: validate → sync lock → install → `php -l` → PHPStan → PHPUnit), `packages` (laravel/symfony/ci4/slim/cli on 8.2), `node-sdk` (Node 20: `npm ci` + lint + test), `go-sdk` (Go 1.22: `go test`). Coverage only in `release.yml` (pcov → clover.xml).
+- CI (`.github/workflows/ci.yml`): 5 jobs — `build` (PHP 8.3–8.5 + nightly experimental: validate → sync lock → install → `php -l` → PHPStan → PHPUnit), `packages` (laravel/symfony/ci4/slim/cli on 8.3), `node-sdk` (Node 24: `npm ci` + lint + test), `go-sdk` (Go 1.26.12: `go test`), `python-sdk` (Python 3.11: pytest). Semua actions di-pin ke commit SHA. Coverage hanya di `release.yml` (pcov → clover.xml).
 - `composer.lock` IS tracked in git despite the `.gitignore:5` comment ("ignore for libraries") — `sync-composer-lock.yml` auto-commits it when `composer.json` changes.
 
 ## Structure

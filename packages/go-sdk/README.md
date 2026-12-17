@@ -53,7 +53,7 @@ Shared helpers: `NormalizeHeaders`, `WriteJSONError`, `VerifyResultKey`.
 
 ## Test
 
-From repository root (requires Go 1.22+ and PHP with `ext-sodium` for interop):
+From repository root (requires Go 1.26.12+ and PHP with `ext-sodium` for interop):
 
 ```bash
 cd packages/go-sdk

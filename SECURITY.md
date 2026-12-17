@@ -7,7 +7,7 @@
 | 3.2.x   | Yes (current: 3.2.1) |
 | < 3.2   | Best-effort fixes for critical issues only |
 
-**Minimum PHP: 8.3** — PHP 8.3 minimal supported; check <https://www.php.net/supported-versions.php>. Security fixes only target PHP versions that are actively maintained upstream; CI tested 8.3/8.4/8.5.
+**Minimum PHP: 8.3** — PHP 8.3 minimal supported; check <https://www.php.net/supported-versions.php>. Security fixes only target PHP versions that are actively maintained upstream; CI tested 8.3/8.4/8.5. **Patched runtime required**: PHP ≥8.3.36 / ≥8.4.27 / ≥8.5.12 (CVE-2026-109618/109619 in php-src).
 
 ## Reporting a vulnerability
 

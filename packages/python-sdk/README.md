@@ -11,7 +11,7 @@ pip install -e "packages/python-sdk"        # runtime (pynacl satu-satunya depen
 pip install -e "packages/python-sdk[dev]"   # + pytest untuk menjalankan test
 ```
 
-Syarat: Python ≥ 3.9. Kripto memakai [PyNaCl](https://pypi.org/project/pynacl/) (binding libsodium — primitif identik ext-sodium PHP).
+Syarat: Python ≥ 3.9. Kripto memakai [PyNaCl](https://pypi.org/project/pynacl/) `>=1.6.2` (binding libsodium — primitif identik ext-sodium PHP).
 
 ## Quickstart — Client
 

@@ -45,7 +45,7 @@ jobs:
       - name: Static Analysis (PHPStan)
         run: vendor/bin/phpstan analyse -c phpstan.neon
       - name: Run tests
-        # error_reporting=32767 (E_ALL) + convertDeprecationsToExceptions di
+        # error_reporting=32767 (E_ALL) + failOnDeprecation="true" di
         # phpunit.xml.dist: deprecation dari kode yang diuji mem-fail test.
         run: php -d error_reporting=32767 vendor/bin/phpunit
         env:
@@ -104,7 +104,7 @@ jobs:
         # action-pinned: https://github.com/actions/setup-node (tag v7.1.0, lightweight)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: packages/node-sdk/package-lock.json
       - name: Install dependencies
@@ -128,7 +128,7 @@ jobs:
         # action-pinned: https://github.com/actions/setup-go (tag v7.0.0, lightweight)
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.22'
+          go-version: '1.26.12'
           cache-dependency-path: packages/go-sdk/go.sum
       - name: Setup PHP
         # action-pinned: https://github.com/shivammathur/setup-php (tag v2)

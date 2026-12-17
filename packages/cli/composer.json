@@ -5,7 +5,7 @@
   "license": "MIT",
   "authors": [{ "name": "sk8dvlpr" }],
   "require": {
-    "php": ">=8.0",
+    "php": "^8.3",
     "symfony/console": "^5.4|^6.4|^7.0",
     "sk8dvlpr/securepayload": "^2.7 || ^3.0"
   },
@@ -28,9 +28,14 @@
     {
       "type": "path",
       "url": "../..",
-      "options": { "symlink": true }
+      "options": { "symlink": true, "versions": { "sk8dvlpr/securepayload": "3.2.1" } }
     }
   ],
+  "config": {
+    "platform": {
+      "php": "8.3.0"
+    }
+  },
   "minimum-stability": "dev",
   "prefer-stable": true
 }

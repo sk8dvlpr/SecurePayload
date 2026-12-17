@@ -14,10 +14,19 @@
 - **Pesan exception S3/GCS** kini generic: detail SDK pindah ke `context['sdkMessage'/'sdkException']` dan chain `$previous` tetap utuh — catatan bagi siapa pun yang matching pada teks pesan.
 - **`PrometheusSecurityExporter`**: jumlah seri label kini dibatasi (`MAX_LABEL_SERIES`, default 10000, bisa diatur via constructor); kombinasi baru melewati batas masuk counter overflow `*_security_event_series_overflow_total`, seri lama tidak di-reset.
 
+### Dependensi & runtime (2026-12-17)
+
+- **PHP runtime wajib patch**: PHP ≥8.3.36 / ≥8.4.27 / ≥8.5.12 (CVE-2026-109618/109619 di php-src, eksploitasi aktif — perhatian lingkungan runtime, bukan perubahan kode library).
+- **Paket integrasi PHP** (`laravel`, `symfony`, `ci4`, `slim`, `cli`): `require.php` diselaraskan ke `^8.3` + `config.platform.php=8.3.0`; lockfile di-refresh (audit bersih). `packages/laravel` kini memakai Laravel 13 / Testbench 11 / PHPUnit 11.5.
+- **Node SDK**: peer `fastify` naik `^4` → `^5.12.2` (breaking peer, butuh Fastify 5); dev fastify 5.12.10, vitest 5.1.2; `engines.node >= 22.12` (CI Node 24).
+- **React Native SDK**: vitest `^2.1.0` → `^5.1.2`; `engines.node >= 22.12`.
+- **Go SDK / Envoy authz**: `fiber` 2.52.16, `echo` 4.16.6, `x/crypto` 0.62.0, transitive `brotli`/`fasthttp`/`compress` dipatch; `go` directive 1.26.12 (wajib toolchain Go ≥1.26.12; `govulncheck` bersih). `fiber` v2 sudah deprecated upstream — migrasi ke Fiber v3 dicatat backlog.
+- **Python SDK**: `pynacl>=1.6.2` (libsodium build pasca-fix CVE-2025-69277).
+- **Workflows**: semua `uses:` di-pin ke commit SHA; `deploy-guide.yml` + `sync-composer-lock.yml` ikut dipin; dependabot ditambah untuk rn-sdk (npm) dan python-sdk (pip).
+
 ### Rekomendasi produksi
 
 - **Replay store wajib atomic** di lingkungan multi-server: gunakan `Psr16ReplayStore` dengan `requireAtomic=true` atau store Redis SETNX-backed. Ini realisasi mitigasi KM-1.
-- **Patch PHP runtime**: jalankan PHP ≥8.3.36 (CVE-2026-109618/109619 di php-src, eksploitasi aktif — perhatian lingkungan runtime, bukan perubahan kode library).
 - **Defaults ukuran request sekarang membatasi**: body 1 MiB / header 64 KiB / 100 query params — sesuaikan opsi jika API legitim melebihi batas ini.
 
 ### Protokol v5 (usulan)

@@ -11,7 +11,7 @@
 
 **SecurePayload** adalah library PHP 8.3+ yang *framework-agnostic* untuk mengamankan pertukaran data lewat HTTP. Satu class `SecurePayload` berperan sebagai **kedua sisi** sekaligus — sisi *client* (membangun, menandatangani, mengenkripsi request) dan sisi *server* (memverifikasi, mendekripsi request) — tergantung method mana yang Anda panggil. Dilengkapi subsistem **KMS** untuk manajemen kunci per-client dan *key-wrapping*.
 
-> **Minimum PHP: 8.3** — PHP 8.3 adalah versi minimal yang didukung; cek status dukungan resmi di <https://www.php.net/supported-versions.php>. CI dijalankan pada PHP 8.3, 8.4, dan 8.5 (plus `nightly`, non-blocking).
+> **Minimum PHP: 8.3** — PHP 8.3 adalah versi minimal yang didukung; cek status dukungan resmi di <https://www.php.net/supported-versions.php>. CI dijalankan pada PHP 8.3, 8.4, dan 8.5 (plus `nightly`, non-blocking). **Wajib runtime terpatch**: PHP ≥8.3.36 / ≥8.4.27 / ≥8.5.12 (CVE-2026-109618/109619 php-src — lihat [`SECURITY.md`](SECURITY.md)).
 
 📚 **User Guide (UI bilingual ID/EN):** folder [`guide/`](guide/) — situs statis siap GitHub Pages. Build: `python guide/tools/generate.py` (output `guide/dist/`). Pratinjau: `cd guide && npx serve dist`. Draf workflow: `guide/.github-workflow-draft/deploy.yml`.
 

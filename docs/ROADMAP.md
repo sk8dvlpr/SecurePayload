@@ -269,10 +269,10 @@ Phase 18 menyelesaikan backlog terjadwal.
 
 | Item | Temuan | Owner | Effort | Kriteria selesai |
 |---|---|---|---|---|
-| Remediasi lockfile `packages/symfony` | CVE-2026-108082 (http-foundation), CVE-2026-109413 (yaml); lock di 6.4.42 | backend | S | `composer audit` paket bersih, lockfile di-commit |
-| Refresh lockfile `packages/laravel` | 19 advisori dev-deps (framework/commonmark/flysystem) | backend | S | audit paket bersih |
-| SHA-pin 5 action tersisa | `deploy-guide.yml`, `sync-composer-lock.yml` | devops | S | tidak ada `uses: ...@vN` |
-| Ops: PHP runtime >= 8.3.36 | CVE-2026-109618/109619 (php-src, eksploitasi aktif) | ops | S | `php -v` dev/prod >= 8.3.36 |
+| Remediasi lockfile `packages/symfony` | CVE-2026-108082 (http-foundation), CVE-2026-109413 (yaml); lock di 6.4.42 | backend | S | ✅ Selesai 2026-12-17 — `symfony/*` 7.4.27; `composer audit --locked` bersih; lockfile di-commit |
+| Refresh lockfile `packages/laravel` | 19 advisori dev-deps (framework/commonmark/flysystem) | backend | S | ✅ Selesai 2026-12-17 — Laravel 13.48, Testbench 11.4, PHPUnit 11.5.58; `composer audit --locked` bersih |
+| SHA-pin 5 action tersisa | `deploy-guide.yml`, `sync-composer-lock.yml` | devops | S | ✅ Selesai 2026-12-17 — semua `uses:` di-pin ke commit SHA (checkout v4, setup-php v2, configure-pages v5, upload-pages-artifact v3, deploy-pages v4) |
+| Ops: PHP runtime >= 8.3.36 | CVE-2026-109618/109619 (php-src, eksploitasi aktif) | ops | S | ✅ Lokal: default PHP 8.5.12 (patched), 8.4.27 tersedia; suite lulus di 8.5.12; requirement didokumentasikan (8.3.36+/8.4.27+/8.5.12+). ⚠️ Ops prod tetap wajib patch runtime |
 
 ### P1 - Rilis berikutnya (4.0.0, protokol v5)
 
@@ -281,15 +281,15 @@ Phase 18 menyelesaikan backlog terjadwal.
 
 ### P2 - Peningkatan kualitas & DX
 
-- PHPUnit 11 + hapus `convertDeprecationsToExceptions` (N4, paired change).
-- go-sdk: `fiber` >= 2.52.13, `echo` >= 4.15.3, `x/crypto` >= 0.56.0.
-- python-sdk: PyNaCl >= 1.6.2 (libsodium build pasca-fix CVE-2025-69277) + lockfile (uv/pip-tools).
-- rn-sdk: vitest >= 5.0.5; node-sdk & rn-sdk: `engines.node >= 22`; CI `node-version: 24`.
-- 5 paket PHP: `require.php ^8.3` + `config.platform.php` + refresh lock.
-- node-sdk: peer fastify `^5.12.2` (major bundel, butuh catatan UPGRADE).
-- dependabot: tambah rn-sdk (npm) dan python ecosystem.
-- Dockerfile `packages/envoy-authz`: digest-pin base image.
-- Bersih-bersih artefak lokal: `.phase_snapshots/`, `audit/poc/`.
+- PHPUnit 11 + hapus `convertDeprecationsToExceptions` (N4, paired change) — root masih PHPUnit 10.5; `packages/laravel` sudah 11.5.58.
+- ✅ go-sdk: `fiber` 2.52.16, `echo` 4.16.6, `x/crypto` 0.62.0, transitive `brotli`/`fasthttp`/`compress` dipatch; go directive 1.26.12; `govulncheck` bersih.
+- ✅ python-sdk: PyNaCl >= 1.6.2; lockfile (uv/pip-tools) belum ditambahkan.
+- ✅ rn-sdk: vitest 5.1.2; node-sdk & rn-sdk: `engines.node >= 22.12`; CI `node-version: 24`.
+- ✅ 5 paket PHP: `require.php ^8.3` + `config.platform.php` + refresh lock (test + PHPStan paket lulus).
+- ✅ node-sdk: peer/dev fastify `^5.12.2` (resolved 5.12.10); `npm audit` 0.
+- ✅ dependabot: tambah rn-sdk (npm) dan python-sdk (pip).
+- ✅ Dockerfile `packages/envoy-authz`: digest-pin `golang:1.26.12-alpine` + `alpine:3.25` (build daemon tidak aktif saat verifikasi lokal).
+- ⏳ Bersih-bersih artefak lokal: `.phase_snapshots/`, `audit/poc/` (di luar git).
 
 ### P3 - Fitur & ekosistem
 
@@ -305,7 +305,7 @@ Phase 18 menyelesaikan backlog terjadwal.
 
 ### Quick Wins (< 1 jam) vs Investasi Besar
 
-- Quick wins: SHA-pin actions, scripts composer (`analyse`/`cs-check`/`audit`), refresh lock paket PHP, bump engines/CI Node, pin PyNaCl.
+- Quick wins: SHA-pin actions ✅, scripts composer (`analyse`/`cs-check`/`audit:deps`) ✅, refresh lock paket PHP ✅, bump engines/CI Node ✅, pin PyNaCl ✅, bump Go deps + toolchain 1.26.12 ✅.
 - Investasi besar: protokol v5 + fixtures lintas-versi, mutation testing, PSR-15 middleware, rotasi kunci KMS.
 
 ### Definition of Done per Milestone
