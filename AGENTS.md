@@ -28,12 +28,14 @@ Library: `sk8dvlpr/securepayload` v3.2.1 | Protocol version: `4`
 - Single suite: `vendor/bin/phpunit --testsuite Unit|Integration|Security|Conformance`
 - Single file: `vendor/bin/phpunit tests/Unit/SecurePayloadTest.php`
 - Single test: `vendor/bin/phpunit --filter testName`
-- Static analysis: `composer stan` (= `vendor/bin/phpstan analyse -c phpstan.neon`; level 5, path `src`)
-- Syntax lint (CI only — no composer script, no phpcs/php-cs-fixer/psalm): `find src -name "*.php" -print0 | xargs -0 -n1 php -l`
+- Static analysis: `composer stan` (= `vendor/bin/phpstan analyse -c phpstan.neon`; level 9/max, path `src`)
+- Syntax lint: `composer lint` (= `php tools/lint.php`); CI also runs `find src -name "*.php" -print0 | xargs -0 -n1 php -l`
+- Dependency checks: `composer audit:deps` (`composer audit --locked`), `composer unused` (`composer-unused`); `composer-require-checker` dijalankan global (butuh PHP 8.4+): `composer-require-checker check` dengan `composer-require-checker.json`
+- Mutation testing (butuh Xdebug/pcov di PHP 8.4): `XDEBUG_MODE=coverage php vendor/bin/infection <path>` atau `composer mutation`; config `infection.json5`
 - Regenerate protocol fixtures (needs ext-sodium; deterministic, fixed clock/nonce): `php tools/generate-protocol-fixtures.php`
 - Reindex GitNexus: `node .gitnexus/run.cjs analyze`
 
-Local toolchain in this environment: PHP 8.1.32 (ext-sodium: yes), Composer 2.9.4, PHPUnit 9.6.35, PHPStan 1.12.33
+Local toolchain in this environment: PHP 8.3.30 (ext-sodium: yes), Composer 2.9.4, PHPUnit 10.5.66, PHPStan 2.3.1, Infection 0.35.16, composer-unused 0.9.9
 
 ## Testing & CI quirks
 

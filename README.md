@@ -68,7 +68,7 @@ SecurePayload mengatasi ketiganya dengan menyisipkan sekumpulan header keamanan 
 - **Aman secara default** — semua perbandingan rahasia memakai `hash_equals` (konstan-waktu), mode `both` tidak bisa di-*downgrade* diam-diam menjadi HMAC-only, dan nonce AEAD diturunkan terikat pada konteks request (mencegah *nonce relocation*).
 - **Validasi kunci ketat** — HMAC secret minimal 32 karakter, kunci AEAD wajib tepat 32 byte.
 - **Siap produksi multi-server** — titik ekstensi `replayStore` memungkinkan cache nonce terpusat (Redis/Memcached).
-- **Kompatibel PHP 8.3–8.5** (minimum 8.3; CI juga lolos `nightly` non-blocking), `declare(strict_types=1)`, dan lolos PHPStan level 5.
+- **Kompatibel PHP 8.3-8.5** (minimum 8.3; CI juga lolos `nightly` non-blocking), `declare(strict_types=1)`, dan lolos PHPStan level 9 (max).
 - **Pesan error terstruktur** — `SecurePayloadException` membawa kode HTTP (400/401/422/500) dan `context` untuk debugging.
 
 ---
@@ -771,8 +771,14 @@ Deployment mTLS (transport) bersama SecurePayload (aplikasi): [`docs/MTLS_DEPLOY
 composer install                       # pasang dependensi dev
 composer test                          # jalankan seluruh suite PHPUnit
 vendor/bin/phpunit --testsuite Security  # jalankan satu suite
-composer stan                          # PHPStan level 5 pada src/
+composer stan                          # PHPStan level 9 (max) pada src/
+composer lint                          # lint sintaks portabel (60 file src/)
+composer audit:deps                    # composer audit --locked (advisori keamanan)
+composer unused                        # deteksi dependensi tidak terpakai (composer-unused)
+composer mutation                      # mutation testing (infection; butuh Xdebug/pcov)
 ```
+
+`composer mutation` menerima filter path sebagai argumen, mis. `XDEBUG_MODE=coverage vendor/bin/infection src/Protocol/Canonical.php`. Mutation testing belum dijadikan gerbang CI (lihat `docs/audit/07-gap-closure.md` §5).
 
 ---
 

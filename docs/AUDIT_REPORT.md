@@ -2,7 +2,7 @@
 
 **Tanggal eksekusi:** 2026-10-23 → 2026-11-03
 **Branch:** `audit/phase-0-baseline` (read-only, no push)
-**Commit vs main:** 50 commit (terverifikasi via `git log --oneline main..HEAD`)
+**Commit vs main:** 60 commit (terverifikasi via `git log --oneline main..HEAD`)
 **Status:** final deliverable — read-only branch, no push
 
 ---
@@ -10,7 +10,7 @@
 ## 1. Ringkasan Eksekutif
 
 - **Lingkup:** mega-audit penuh dari Fase 0 (baseline) sampai Fase 7 (final audit + penutupan gap), mencakup 7 fase sequensial.
-- **Hasil uji:** **665 test / 1860 assertions OK**, 0 failure, 0 error, 4 skipped (2 brotli env + 2 symlink env). Baseline 600/1607 → **+65 test ditambahkan**.
+- **Hasil uji:** **671 test / 2486 assertions OK**, 0 failure, 0 error, 4 skipped (2 brotli env + 2 symlink env), 10 PHPUnit deprecation (tool-internal). Baseline 600/1607 → **+71 test ditambahkan**.
 - **PHP runtime:** verifikasi lokal menunjukkan perlu upgrade ke **≥8.3.36** (CVE-2026-109618/109619 — php-src, eksploitasi aktif; PHP 8.3.30 belum cukup).
 - **Verdict akhir:** **LULUS** — seluruh temuan non-protokol diimplementasikan dan diverifikasi; perubahan wire-impacting ditunda ke protokol v5 menunggu persetujuan eksplisit.
 
@@ -61,7 +61,7 @@ Skor dinilai kualitatif (Dampak × Kemungkinan) per area, bukan CVSS agregat. Ri
 | 4 | Perbaikan keamanan non-protokol | 8 fix commit, suite 641/1720 OK, KM-1 dokumentasi | `04-fixes.md` |
 | 5 | Audit dependensi | 15 temuan lintas ekosistem, P0–P3 diprioritaskan, belum dieksekusi | `05-dependency-audit.md` |
 | 6 | QA & verifikasi sisa | 665/1860 OK, 4 fix kode, sisa dipindah ke Fase 7 | `06-qa-docs.md` |
-| 7 | Laporan final + penutupan gap | `AUDIT_REPORT.md` + ROADMAP P0–P3 + `07-gap-closure.md` | `07-gap-closure.md` |
+| 7 | Laporan final + penutupan gap | `AUDIT_REPORT.md` + ROADMAP P0–P3 + `07-gap-closure.md`; gap ditutup: PHPStan level 9, coverage terukur 86,30%, Infection baseline, composer-unused/require-checker/lisensi, test README + fuzz + race (671/2486 OK) | `07-gap-closure.md` |
 
 ---
 
@@ -131,7 +131,7 @@ Verifikasi ulang terhadap kode HEAD. Rincian bukti file:line: `docs/audit/07-gap
 
 Ringkasan (detail per ekosistem + tabel `paket|versi|CVE|severity|action` di `docs/audit/05-dependency-audit.md`):
 
-- **Composer root:** bersih pada saat audit; `composer audit` dijadikan script CI (`composer audit --locked`).
+- **Composer root:** bersih pada saat audit; `composer audit` dijadikan script (`composer audit:deps`, wrap `composer audit --locked`).
 - **packages/symfony & packages/laravel:** lockfile tertinggal (symfony/http-foundation, yaml; 19 advisori dev-deps) → P0.
 - **npm (node-sdk, rn-sdk):** fastify 4.x (peer, 8+ advisori) & vitest 2.x di rn-sdk (critical) → P2/P3.
 - **Go SDK:** `fiber`, `echo`, `x/crypto` di bawah versi patch → P2.
@@ -169,7 +169,9 @@ Tidak ada perubahan dependensi yang dieksekusi pada audit ini — seluruh remedi
 | KM-1 | Mitigasi via UPGRADE.md — dokumentasi tegas + rekomendasi `requireAtomic=true` produksi multi-server |
 | KM-3 | Trade-off dokumentasi — string PHP immutable, semantic audit butuh untuk zeroization nyata |
 | Dependensi P0–P3 | Dari Fase 5, belum dieksekusi (butuh lane terpisah) |
-| PHPUnit 11 + convertDeprecationsToExceptions (N4) | Paired change, evaluasi saat upgrade PHPUnit |
+| Coverage 86,30% < klaim basi ~93% | Klaim 93% tidak pernah terverifikasi lokal; hasil ukur aktual via Xdebug 3.5.1 PHP 8.4.12 tercatat di `07-gap-closure.md` §4. Selisih di adapter opsional/jalur error (`ReplayGuard` 61%, `PayloadCompressor` 59%, adapter KMS/Storage) |
+| Mutation testing ReplayGuard MSI 60% | Infection baseline baru; jalur GC/fallback file perlu test tambahan sebelum dijadikan gerbang CI |
+| Upgrade PHPUnit 11 | `phpunit.xml.dist` kini schema PHPUnit 10.5 (`failOnDeprecation="true"`); upgrade versi tool dievaluasi terpisah |
 | `.phase_snapshots/` + `audit/poc/` | Artefak disk lokal; dilaporkan, tidak dihapus tanpa mandat |
 
 ---
@@ -194,10 +196,12 @@ Rekomendasi: sebelum rilis mayor yang memuat protokol v5, pertimbangkan pentest 
 
 ## 14. Final Verification
 
-- **PHPUnit:** `Tests: 665, Assertions: 1860, PHPUnit Deprecations: 11, Skipped: 4.` — 0 failure, 0 error.
-- **PHPStan:** `[OK] No errors` (level 5 baseline pada saat laporan ini disusun; peningkatan ke level max dijalankan sebagai GAP 6 — hasil akhir dicatat di `docs/audit/07-gap-closure.md` §4).
+- **PHPUnit:** `Tests: 671, Assertions: 2486, PHPUnit Deprecations: 10, Skipped: 4.` — 0 failure, 0 error (PHP 8.3.30 + `-d error_reporting=32767`).
+- **PHPStan:** `[OK] No errors` — level 9 (max), `phpstan.neon`, tanpa baseline/`@phpstan-ignore`.
+- **Coverage:** `Lines: 86.30% (3264/3782)`, `Methods: 66.76% (235/352)` (PHP 8.4.12 + Xdebug 3.5.1) — di bawah klaim basi ~93%, detail §11 dan `07-gap-closure.md` §4.
 - **Lint:** `php tools/lint.php` → 60 file diperiksa, 0 gagal.
-- Seluruh verifikasi di atas dijalankan mandiri oleh orchestrator dengan binary PHP 8.3.30 (Laragon), bukan dari klaim subagent.
+- **Tooling dev:** Infection 0.35.16 (sampel `Canonical` Covered MSI 92%, `ReplayGuard` 60%), composer-unused 0.9.9 (0 unused), composer-require-checker 4.17.0 (0 unknown symbol), `composer audit --locked` bersih, lisensi MIT 34 + BSD-3-Clause 25.
+- Seluruh verifikasi di atas dijalankan mandiri oleh orchestrator dengan binary PHP 8.3.30 / 8.4.12 (Laragon), bukan dari klaim subagent.
 
 ---
 
