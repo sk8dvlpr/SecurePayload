@@ -24,6 +24,9 @@ final class GeneratedKeyResult
     ) {
     }
 
+    /**
+     * @return array<string, string|null>
+     */
     public function toArray(): array
     {
         $data = [

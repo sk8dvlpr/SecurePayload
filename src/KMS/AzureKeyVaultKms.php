@@ -28,8 +28,12 @@ use SensitiveParameter;
  */
 final class AzureKeyVaultKms implements Kms
 {
-    private object $client;
     private ?string $defaultKeyName;
+
+    /** @var callable(array<string,mixed>): mixed */
+    private $encrypt;
+    /** @var callable(array<string,mixed>): mixed */
+    private $decrypt;
 
     /**
      * @param object  $cryptoClient   Klien Azure Key Vault Cryptography.
@@ -37,13 +41,21 @@ final class AzureKeyVaultKms implements Kms
      */
     public function __construct(object $cryptoClient, ?string $defaultKeyName = null)
     {
-        if (!is_callable([$cryptoClient, 'encrypt']) || !is_callable([$cryptoClient, 'decrypt'])) {
+        /** @var callable(array<string,mixed>): mixed $encrypt */
+        $encrypt = [$cryptoClient, 'encrypt'];
+        /** @var callable(array<string,mixed>): mixed $decrypt */
+        $decrypt = [$cryptoClient, 'decrypt'];
+        if (!is_callable($encrypt) || !is_callable($decrypt)) {
             throw new RuntimeException('Klien Azure Key Vault harus memiliki method encrypt() dan decrypt()');
         }
-        $this->client = $cryptoClient;
+        $this->encrypt = $encrypt;
+        $this->decrypt = $decrypt;
         $this->defaultKeyName = $defaultKeyName;
     }
 
+    /**
+     * @param array<string,mixed> $aad
+     */
     #[\Override]
     public function wrap(string $kekId, #[SensitiveParameter] string $plaintext, array $aad): string
     {
@@ -57,7 +69,7 @@ final class AzureKeyVaultKms implements Kms
             'additionalAuthenticatedData' => self::context($aad),
             'keyName' => $keyName,
         ];
-        $result = call_user_func([$this->client, 'encrypt'], $args);
+        $result = ($this->encrypt)($args);
         $blob = self::resultField($result, 'result') ?? self::resultField($result, 'ciphertext');
         if (!is_string($blob) || $blob === '') {
             throw new RuntimeException('Azure Key Vault: ciphertext kosong pada respons encrypt');
@@ -65,6 +77,9 @@ final class AzureKeyVaultKms implements Kms
         return base64_encode($blob);
     }
 
+    /**
+     * @param array<string,mixed> $aad
+     */
     #[\Override]
     public function unwrap(string $kekId, #[SensitiveParameter] string $blobB64, array $aad): string
     {
@@ -81,7 +96,7 @@ final class AzureKeyVaultKms implements Kms
         if ($keyName !== '') {
             $args['keyName'] = $keyName;
         }
-        $result = call_user_func([$this->client, 'decrypt'], $args);
+        $result = ($this->decrypt)($args);
         $pt = self::resultField($result, 'result') ?? self::resultField($result, 'plaintext');
         if (!is_string($pt)) {
             throw new RuntimeException('Azure Key Vault: plaintext kosong pada respons decrypt');
