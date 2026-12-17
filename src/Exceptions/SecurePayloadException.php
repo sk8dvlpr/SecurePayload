@@ -13,6 +13,7 @@ final class SecurePayloadException extends RuntimeException
     public const UNPROCESSABLE = 422;
     public const SERVER_ERROR = 500;
 
+    /** @var array<string,mixed> */
     private array $context = [];
 
     /**
@@ -27,6 +28,9 @@ final class SecurePayloadException extends RuntimeException
         $this->context = $context;
     }
 
+    /**
+     * @return array<string,mixed>
+     */
     public function getContext(): array
     {
         return $this->context;

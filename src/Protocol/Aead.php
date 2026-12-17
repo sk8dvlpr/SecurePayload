@@ -9,6 +9,9 @@ namespace SecurePayload\Protocol;
  */
 final class Aead
 {
+    /**
+     * @param array<string,string> $boundHeaders Header terikat AAD (nama => nilai).
+     */
     public static function buildRequestAeadAad(string $version, string $ts, array $boundHeaders = []): string
     {
         $parts = ['v' . $version, 'ts=' . $ts];

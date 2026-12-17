@@ -29,7 +29,7 @@ final class Canonical
      * Canonicalisasi Query String.
      * Urutkan key secara ASC, lalu bangun string query ter-encode.
      *
-     * @param array<string,mixed> $q
+     * @param array<int|string,mixed> $q
      */
     public static function canonicalQuery(array $q): string
     {
@@ -41,9 +41,9 @@ final class Canonical
         foreach ($q as $k => $v) {
             if (is_array($v)) {
                 // Konvensi: array digabung koma atau abaikan nested kompleks
-                $v = implode(',', array_map('strval', $v));
+                $v = implode(',', array_map(static fn ($x): string => is_scalar($x) ? (string) $x : '', $v));
             } else {
-                $v = (string) $v;
+                $v = is_scalar($v) ? (string) $v : '';
             }
             $out[] = rawurlencode((string) $k) . '=' . rawurlencode($v);
         }

@@ -32,6 +32,9 @@ final class Hkdf
         if ($master === '') {
             throw new SecurePayloadException('Master key kosong untuk derivasi HKDF', SecurePayloadException::SERVER_ERROR);
         }
+        if ($len < 1) {
+            throw new SecurePayloadException('Panjang derivasi HKDF harus >= 1', SecurePayloadException::BAD_REQUEST);
+        }
         // hash_hkdf melempar ValueError untuk algoritma/panjang tidak valid;
         // dengan sha256 + $len wajar, hasilnya selalu string biner sepanjang $len.
         return hash_hkdf('sha256', $master, $len, $purpose);

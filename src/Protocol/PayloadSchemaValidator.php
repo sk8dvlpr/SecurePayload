@@ -52,7 +52,7 @@ final class PayloadSchemaValidator
      * Rekursi validasi satu level struktur.
      *
      * @param mixed $val Nilai yang divalidasi.
-     * @param array<string,mixed> $sch Sub-skema berlaku untuk nilai ini.
+     * @param array<mixed,mixed> $sch Sub-skema berlaku untuk nilai ini.
      * @param string $path Jalur field untuk pesan error (mis. "items[2].nama").
      * @param int $depth Kedalaman rekursi saat ini (root = 0).
      * @param int $maxDepth Batas kedalaman maksimum.
@@ -189,6 +189,8 @@ final class PayloadSchemaValidator
      * Apakah array berperilaku sebagai LIST JSON (indeks 0..n-1 berurutan).
      * Array kosong diperlakukan list DAN object sekaligus (ambiguitas bawaan
      * json_decode assoc untuk {} vs []).
+     *
+     * @param array<mixed,mixed> $a
      */
     private static function adalahList(array $a): bool
     {
@@ -197,6 +199,8 @@ final class PayloadSchemaValidator
 
     /**
      * Apakah array berperilaku sebagai OBJECT JSON (map string=>nilai).
+     *
+     * @param array<mixed,mixed> $a
      */
     private static function adalahObjek(array $a): bool
     {
@@ -204,7 +208,7 @@ final class PayloadSchemaValidator
     }
 
     /** Cek kesesuaian nilai terhadap satu nama tipe. */
-    private static function cocokTipe($val, string $tipe): bool
+    private static function cocokTipe(mixed $val, string $tipe): bool
     {
         switch ($tipe) {
             case 'object':
@@ -232,7 +236,7 @@ final class PayloadSchemaValidator
     }
 
     /** Deskripsi tipe nilai aktual untuk pesan error. */
-    private static function deskripsiTipe($val): string
+    private static function deskripsiTipe(mixed $val): string
     {
         if (is_array($val)) {
             return self::adalahList($val) ? 'array' : 'object';
@@ -244,7 +248,7 @@ final class PayloadSchemaValidator
     }
 
     /** Ringkas nilai arbitrer untuk dimasukkan ke pesan error secara aman. */
-    private static function ringkas($v): string
+    private static function ringkas(mixed $v): string
     {
         return is_scalar($v) ? (string) $v : gettype($v);
     }
