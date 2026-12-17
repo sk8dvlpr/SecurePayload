@@ -81,7 +81,7 @@ final class KeyLifecycleManager
 
     /**
      * @param PDO      $pdo  Koneksi database (harus sudah terkoneksi).
-     * @param array    $opts Opsi penamaan tabel/kolom (mirror DbKeyProvider):
+     * @param array<string,mixed> $opts Opsi penamaan tabel/kolom (mirror DbKeyProvider):
      *                       ['table'=>'...', 'colClient'=>'...', 'colKey'=>'...',
      *                        'colHmac'=>'...', 'colAeadB64'=>'...', 'colWrapped'=>'...',
      *                        'colKekId'=>'...',
@@ -98,19 +98,19 @@ final class KeyLifecycleManager
     public function __construct(PDO $pdo, array $opts = [], ?Kms $kms = null)
     {
         $this->pdo = $pdo;
-        $this->table = $opts['table'] ?? 'secure_keys';
-        $this->colClient = $opts['colClient'] ?? 'client_id';
-        $this->colKey = $opts['colKey'] ?? 'key_id';
-        $this->colHmac = $opts['colHmac'] ?? 'hmac_secret';
-        $this->colAeadB64 = $opts['colAeadB64'] ?? 'aead_key_b64';
-        $this->colWrapped = $opts['colWrapped'] ?? 'wrapped_b64';
-        $this->colKekId = $opts['colKekId'] ?? 'kek_id';
-        $this->colStatus = $opts['colStatus'] ?? 'status';
-        $this->colValidUntil = $opts['colValidUntil'] ?? 'valid_until';
+        $this->table = self::strOpt($opts['table'] ?? null, 'secure_keys');
+        $this->colClient = self::strOpt($opts['colClient'] ?? null, 'client_id');
+        $this->colKey = self::strOpt($opts['colKey'] ?? null, 'key_id');
+        $this->colHmac = self::strOpt($opts['colHmac'] ?? null, 'hmac_secret');
+        $this->colAeadB64 = self::strOpt($opts['colAeadB64'] ?? null, 'aead_key_b64');
+        $this->colWrapped = self::strOpt($opts['colWrapped'] ?? null, 'wrapped_b64');
+        $this->colKekId = self::strOpt($opts['colKekId'] ?? null, 'kek_id');
+        $this->colStatus = self::strOpt($opts['colStatus'] ?? null, 'status');
+        $this->colValidUntil = self::strOpt($opts['colValidUntil'] ?? null, 'valid_until');
         $this->useDestroyAfter = (bool) ($opts['useDestroyAfter'] ?? false);
-        $this->colDestroyAfter = $opts['colDestroyAfter'] ?? 'destroy_after';
+        $this->colDestroyAfter = self::strOpt($opts['colDestroyAfter'] ?? null, 'destroy_after');
         $this->deriveKeys = !empty($opts['deriveKeys']);
-        $this->version = (string) ($opts['version'] ?? SecurePayload::DEFAULT_VERSION);
+        $this->version = self::strOpt($opts['version'] ?? null, SecurePayload::DEFAULT_VERSION);
         $bind = $opts['bindHeaders'] ?? [];
         $this->bindHeaders = [];
         if (is_array($bind)) {
@@ -120,7 +120,8 @@ final class KeyLifecycleManager
                 }
             }
         }
-        $this->clock = $opts['clock'] ?? static fn (): int => time();
+        $clockOpt = $opts['clock'] ?? null;
+        $this->clock = is_callable($clockOpt) ? $clockOpt : static fn (): int => time();
         $this->kms = $kms;
     }
 
@@ -396,13 +397,17 @@ final class KeyLifecycleManager
         }
 
         // 6. Nonce direkonstruksi dari konteks request ARSIP (server-derived).
-        $method = strtoupper((string) ($log['method'] ?? ''));
-        $path = Canonical::normalizePath(((string) ($log['path'] ?? '')) ?: '/');
+        $methodRaw = $log['method'] ?? '';
+        $method = strtoupper(is_scalar($methodRaw) ? (string) $methodRaw : '');
+        $pathRaw = $log['path'] ?? '';
+        $pathStr = is_scalar($pathRaw) ? (string) $pathRaw : '';
+        $path = Canonical::normalizePath($pathStr !== '' ? $pathStr : '/');
         $qStr = $this->canonicalQueryString($log['query'] ?? []);
         $nonceCalc = Aead::aeadNonceFrom($nonceB64, $method, $path, $qStr);
 
         // 8. Ciphertext dari rawBody arsip (struktur JSON __aead_b64 persis RequestVerifier).
-        $rawBody = (string) ($log['ciphertext'] ?? '');
+        $cipherRaw = $log['ciphertext'] ?? '';
+        $rawBody = is_scalar($cipherRaw) ? (string) $cipherRaw : '';
         if ($rawBody === '') {
             throw new SecurePayloadException('Ciphertext arsip kosong.', SecurePayloadException::BAD_REQUEST);
         }
@@ -591,7 +596,7 @@ final class KeyLifecycleManager
             /** @var array<string,mixed> $query */
             return Canonical::canonicalQuery($query);
         }
-        parse_str((string) $query, $qArr);
+        parse_str(is_scalar($query) ? (string) $query : '', $qArr);
         return Canonical::canonicalQuery($qArr);
     }
 
@@ -609,7 +614,7 @@ final class KeyLifecycleManager
             if (!is_string($k)) {
                 continue;
             }
-            $out[self::upper($k)] = (string) $v;
+            $out[self::upper($k)] = is_scalar($v) ? (string) $v : '';
         }
         return $out;
     }
@@ -643,12 +648,33 @@ final class KeyLifecycleManager
     /** Status kosong/null dinormalisasi ke ACTIVE (selaras DbKeyProvider). */
     private function normalizeStatus(mixed $status): string
     {
-        return ($status === null || $status === '') ? KeyStatus::ACTIVE : (string) $status;
+        return is_scalar($status) && (string) $status !== '' ? (string) $status : KeyStatus::ACTIVE;
     }
 
     private function intOrNull(mixed $v): ?int
     {
-        return ($v === null || $v === '') ? null : (int) $v;
+        if (is_int($v)) {
+            return $v;
+        }
+        if (is_float($v)) {
+            return (int) $v;
+        }
+        if (is_bool($v)) {
+            return $v ? 1 : 0;
+        }
+        if (is_string($v) && $v !== '') {
+            return (int) $v;
+        }
+
+        return null;
+    }
+
+    /**
+     * Normalisasi opsi konfigurasi string dengan fallback default.
+     */
+    private static function strOpt(mixed $value, string $default): string
+    {
+        return is_scalar($value) && (string) $value !== '' ? (string) $value : $default;
     }
 
     private static function upper(string $s): string

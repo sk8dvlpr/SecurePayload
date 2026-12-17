@@ -29,8 +29,8 @@ final class RequestVerifier
     /**
      * Verifikasi Request dengan Exception jika tidak valid.
      *
-     * @param array<string,string> $headers
-     * @param array|string $query
+     * @param array<string,string>       $headers
+     * @param array<string,mixed>|string $query
      *
      * @return array{mode:string, bodyPlain:string|null, json:mixed}
      * @throws SecurePayloadException Jika verifikasi gagal.
@@ -134,12 +134,16 @@ final class RequestVerifier
         $keyLoader = $this->config->getKeyLoader();
         if ($keyLoader) {
             $keys = (array) call_user_func($keyLoader, $cid, $kid);
-            $hmacRaw = $keys['hmacSecret'] ?? null;
-            $aeadB64 = $keys['aeadKeyB64'] ?? null;
-            $ed25519PubB64 = $keys['ed25519PublicKeyB64'] ?? null;
-            $mldsaPubB64 = $keys['mldsaPublicKeyB64'] ?? null;
+            $hmacVal = $keys['hmacSecret'] ?? null;
+            $hmacRaw = is_string($hmacVal) && $hmacVal !== '' ? $hmacVal : null;
+            $aeadVal = $keys['aeadKeyB64'] ?? null;
+            $aeadB64 = is_string($aeadVal) && $aeadVal !== '' ? $aeadVal : null;
+            $ed25519Val = $keys['ed25519PublicKeyB64'] ?? null;
+            $ed25519PubB64 = is_string($ed25519Val) && $ed25519Val !== '' ? $ed25519Val : null;
+            $mldsaVal = $keys['mldsaPublicKeyB64'] ?? null;
+            $mldsaPubB64 = is_string($mldsaVal) && $mldsaVal !== '' ? $mldsaVal : null;
         }
-        if ($mldsaPubB64 === null || $mldsaPubB64 === '') {
+        if ($mldsaPubB64 === null) {
             $mldsaPubB64 = $this->config->getMldsaPublicKeyB64();
         }
 
@@ -163,7 +167,8 @@ final class RequestVerifier
         // Deteksi apakah ini request terenkripsi
         if (($this->config->getMode() === 'aead' || $this->config->getMode() === 'both') && $aeadAlg === SecurePayload::AEAD_ALG) {
             $json = json_decode($rawBody, true);
-            $blobB64 = is_array($json) ? ($json['__aead_b64'] ?? '') : '';
+            $blobRaw = is_array($json) ? ($json['__aead_b64'] ?? '') : '';
+            $blobB64 = is_string($blobRaw) ? $blobRaw : '';
             if ($blobB64 === '') {
                 throw new SecurePayloadException('Payload AEAD tidak ditemukan', SecurePayloadException::BAD_REQUEST);
             }
