@@ -44,12 +44,14 @@ final class WebhookVerifier
      * @param array<string,mixed> $serverGlobals Biasanya `$_SERVER`
      * @param callable(): array<string,string>|null $headerReader Callable pembaca header; default nginx/fpm fallback
      *
-     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string, json?:mixed}
+     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string|null, json?:mixed}
      */
     public function verifyFromGlobals(array $serverGlobals, string $rawBody, ?callable $headerReader = null): array
     {
-        $method = (string) ($serverGlobals['REQUEST_METHOD'] ?? 'GET');
-        $uri = (string) ($serverGlobals['REQUEST_URI'] ?? '/');
+        $methodVal = $serverGlobals['REQUEST_METHOD'] ?? null;
+        $method = is_scalar($methodVal) ? (string) $methodVal : 'GET';
+        $uriVal = $serverGlobals['REQUEST_URI'] ?? null;
+        $uri = is_scalar($uriVal) ? (string) $uriVal : '/';
         $path = parse_url($uri, PHP_URL_PATH);
         $query = parse_url($uri, PHP_URL_QUERY);
         if (!is_string($path) || $path === '') {
@@ -67,7 +69,7 @@ final class WebhookVerifier
      * @param array<string,string> $headers
      * @param array<string,mixed>|string $query
      *
-     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string, json?:mixed}
+     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string|null, json?:mixed}
      */
     public function verifyFromRequest(array $headers, string $rawBody, string $method, string $path, array|string $query = []): array
     {
@@ -131,11 +133,13 @@ final class WebhookVerifier
                 $headers[$headerName] = (string) $value;
             }
         }
-        if (isset($serverGlobals['CONTENT_TYPE'])) {
-            $headers['Content-Type'] = (string) $serverGlobals['CONTENT_TYPE'];
+        $ctVal = $serverGlobals['CONTENT_TYPE'] ?? null;
+        if (is_scalar($ctVal)) {
+            $headers['Content-Type'] = (string) $ctVal;
         }
-        if (isset($serverGlobals['CONTENT_LENGTH'])) {
-            $headers['Content-Length'] = (string) $serverGlobals['CONTENT_LENGTH'];
+        $clVal = $serverGlobals['CONTENT_LENGTH'] ?? null;
+        if (is_scalar($clVal)) {
+            $headers['Content-Length'] = (string) $clVal;
         }
 
         return $headers;

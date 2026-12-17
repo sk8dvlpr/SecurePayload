@@ -329,7 +329,38 @@ final class SecurePayloadConfig
     /**
      * Factory konfigurasi dengan validasi identik __construct.
      *
-     * @param array<string,mixed> $opts
+     * @param array{
+     *   mode?: 'hmac'|'aead'|'both',
+     *   signAlg?: 'hmac'|'ed25519'|'hybrid-mldsa44-ed25519',
+     *   version?: string,
+     *   clientId?: string,
+     *   keyId?: string,
+     *   hmacSecretRaw?: string|null,
+     *   ed25519SecretKeyB64?: string|null,
+     *   ed25519PublicKeyServerB64?: string|null,
+     *   ed25519SecretKeyServerB64?: string|null,
+     *   mldsaSecretKeyB64?: string|null,
+     *   mldsaPublicKeyB64?: string|null,
+     *   mldsaSecretKeyServerB64?: string|null,
+     *   mldsaPublicKeyServerB64?: string|null,
+     *   pqSigner?: PqSignerInterface|null,
+     *   aeadKeyB64?: string|null,
+     *   keyLoader?: callable|null,
+     *   replayStore?: callable|null,
+     *   requireReplayStore?: bool,
+     *   replayTtl?: int,
+     *   clockSkew?: int,
+     *   bindHeaders?: list<string>,
+     *   deriveKeys?: bool,
+     *   compress?: bool,
+     *   payloadSchema?: array<string,mixed>,
+     *   onSecurityEvent?: callable|null,
+     *   webhookHeaderFilter?: bool,
+     *   clock?: callable|null,
+     *   nonceGenerator?: callable|null,
+     *   respNonceGenerator?: callable|null,
+     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null
+     * } $opts
      */
     public static function fromOptions(#[\SensitiveParameter] array $opts): self
     {
@@ -656,12 +687,18 @@ final class SecurePayloadConfig
         }
         $edSig = substr($raw, 0, SODIUM_CRYPTO_SIGN_BYTES);
         $pqSig = substr($raw, SODIUM_CRYPTO_SIGN_BYTES);
+        if ($ed25519Pub === '') {
+            return false;
+        }
         if (!sodium_crypto_sign_verify_detached($edSig, $msg, $ed25519Pub)) {
             return false;
         }
         return $this->pqSigner->verify($msg, $pqSig, $mldsaPub);
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function getEd25519SecretKeyRaw(): string
     {
         $sk = base64_decode($this->ed25519SecretKeyB64 ?? '', true);
@@ -678,6 +715,7 @@ final class SecurePayloadConfig
      * Decode secret key Ed25519 server untuk signing response.
      *
      * @param string|null $fromLoader Nilai dari keyLoader; fallback ke kunci instance.
+     * @return non-empty-string
      */
     public function getEd25519SecretKeyServerRaw(?string $fromLoader = null): string
     {

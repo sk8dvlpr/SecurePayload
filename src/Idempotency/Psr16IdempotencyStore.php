@@ -53,7 +53,14 @@ final class Psr16IdempotencyStore implements IdempotencyStoreInterface
             // boleh menggagalkan request hanya karena cache sedang tidak sehat.
             return null;
         }
-        return is_array($value) ? $value : null;
+        if (!is_array($value)) {
+            return null;
+        }
+        $out = [];
+        foreach ($value as $k => $v) {
+            $out[(string) $k] = $v;
+        }
+        return $out;
     }
 
     /**

@@ -83,7 +83,11 @@ final class ResponseBuilder
                 $aeadNonce,
                 $keyRaw
             );
-            $bodyOut = json_encode(['__aead_b64' => base64_encode($ciphertext)], JSON_UNESCAPED_SLASHES);
+            $bodyJson = json_encode(['__aead_b64' => base64_encode($ciphertext)], JSON_UNESCAPED_SLASHES);
+            if ($bodyJson === false) {
+                throw new SecurePayloadException('Gagal encode JSON body response', SecurePayloadException::SERVER_ERROR);
+            }
+            $bodyOut = $bodyJson;
             $headers[SecurePayload::HX_RESP_AEAD_ALG] = SecurePayload::AEAD_ALG;
             $headers[SecurePayload::HX_RESP_AEAD_NONCE] = base64_encode($aeadNonce);
         }
@@ -96,6 +100,9 @@ final class ResponseBuilder
             if ($this->config->getSignAlg() === SecurePayload::SIGN_ALG_HYBRID) {
                 $this->config->ensureSodium();
                 $sk = $this->config->getEd25519SecretKeyServerRaw($ed25519SecretServerB64);
+                if ($sk === '') {
+                    throw new SecurePayloadException('Secret key Ed25519 server tidak tersedia (hybrid)', SecurePayloadException::SERVER_ERROR);
+                }
                 $pq = $this->config->getPqSigner();
                 if ($pq === null) {
                     throw new SecurePayloadException('pqSigner wajib untuk signAlg hybrid', SecurePayloadException::SERVER_ERROR);
@@ -110,6 +117,9 @@ final class ResponseBuilder
             } elseif ($this->config->getSignAlg() === 'ed25519') {
                 $this->config->ensureSodium();
                 $sk = $this->config->getEd25519SecretKeyServerRaw($ed25519SecretServerB64);
+                if ($sk === '') {
+                    throw new SecurePayloadException('Secret key Ed25519 server tidak tersedia', SecurePayloadException::SERVER_ERROR);
+                }
                 $sigB64 = base64_encode(sodium_crypto_sign_detached($msg, $sk));
                 $headers[SecurePayload::HX_RESP_SIG_ALG] = SecurePayload::ED25519_ALG;
             } else {

@@ -69,7 +69,11 @@ final class OpenTelemetrySecurityExporter
         }
 
         try {
-            $builder = $this->tracer->spanBuilder($operation);
+            $spanBuilder = [$this->tracer, 'spanBuilder'];
+            if (!is_callable($spanBuilder)) {
+                return null;
+            }
+            $builder = $spanBuilder($operation);
             if (!is_object($builder) || !method_exists($builder, 'startSpan')) {
                 return null;
             }
@@ -117,7 +121,11 @@ final class OpenTelemetrySecurityExporter
 
         $span = null;
         try {
-            $builder = $this->tracer->spanBuilder($this->spanName);
+            $spanBuilder = [$this->tracer, 'spanBuilder'];
+            if (!is_callable($spanBuilder)) {
+                return;
+            }
+            $builder = $spanBuilder($this->spanName);
             if (!is_object($builder) || !method_exists($builder, 'startSpan')) {
                 return;
             }
@@ -129,14 +137,14 @@ final class OpenTelemetrySecurityExporter
             if (method_exists($span, 'setAttribute')) {
                 $span->setAttribute('securepayload.event', $event);
                 if ($this->includeClientId && isset($context['clientId'])) {
-                    $span->setAttribute('securepayload.client_id', (string) $context['clientId']);
+                    $span->setAttribute('securepayload.client_id', self::attrString($context['clientId']));
                 }
                 if ($this->includeKeyId && isset($context['keyId'])) {
-                    $span->setAttribute('securepayload.key_id', (string) $context['keyId']);
+                    $span->setAttribute('securepayload.key_id', self::attrString($context['keyId']));
                 }
                 foreach (['scope', 'source', 'alg', 'kind'] as $extra) {
                     if (isset($context[$extra])) {
-                        $span->setAttribute('securepayload.' . $extra, (string) $context[$extra]);
+                        $span->setAttribute('securepayload.' . $extra, self::attrString($context[$extra]));
                     }
                 }
             }
@@ -148,7 +156,7 @@ final class OpenTelemetrySecurityExporter
                 }
             }
         } finally {
-            if ($span !== null && method_exists($span, 'end')) {
+            if (is_object($span) && method_exists($span, 'end')) {
                 try {
                     $span->end();
                 } catch (\Throwable $e) {
@@ -156,6 +164,14 @@ final class OpenTelemetrySecurityExporter
                 }
             }
         }
+    }
+
+    /**
+     * Konversi aman nilai konteks menjadi string atribut.
+     */
+    private static function attrString(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 
     /**

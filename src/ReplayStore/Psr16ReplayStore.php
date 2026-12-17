@@ -44,10 +44,15 @@ final class Psr16ReplayStore
     /** @var bool Apakah cache yang dibungkus menyediakan add() atomik. */
     private readonly bool $hasAtomicAdd;
 
+    /** @var callable|null */
+    private $atomicAdd;
+
     public function __construct(CacheInterface $cache, bool $requireAtomic = false)
     {
         $this->cache = $cache;
-        $this->hasAtomicAdd = is_callable([$cache, 'add']);
+        $add = [$cache, 'add'];
+        $this->atomicAdd = is_callable($add) ? $add : null;
+        $this->hasAtomicAdd = $this->atomicAdd !== null;
         if ($requireAtomic && !$this->hasAtomicAdd) {
             throw new InvalidArgumentException(
                 'Psr16ReplayStore requireAtomic=true tetapi cache tidak mengekspos add() atomik'
@@ -67,8 +72,8 @@ final class Psr16ReplayStore
     {
         // Jalur atomik (set-if-not-exists). add() mengembalikan true hanya bila
         // key BARU dibuat, sehingga bebas race-condition.
-        if ($this->hasAtomicAdd) {
-            return (bool) call_user_func([$this->cache, 'add'], $cacheKey, '1', $ttl);
+        if ($this->hasAtomicAdd && $this->atomicAdd !== null) {
+            return (bool) ($this->atomicAdd)($cacheKey, '1', $ttl);
         }
 
         // Jalur best-effort: PSR-16 murni tidak punya add() atomik.

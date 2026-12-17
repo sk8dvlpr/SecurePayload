@@ -48,8 +48,13 @@ final class CurlTransport implements HttpTransportInterface
         }
         $outHeaders[] = 'Content-Type: application/json';
 
+        $upperMethod = strtoupper($method);
+        if ($upperMethod === '') {
+            throw new SecurePayloadException('Method HTTP kosong pada CurlTransport', SecurePayloadException::BAD_REQUEST);
+        }
+
         $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, strtoupper($method));
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $upperMethod);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $outHeaders);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);

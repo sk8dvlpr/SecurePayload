@@ -33,6 +33,7 @@ final class GcsStorageAdapter implements StorageAdapterInterface
 
     /**
      * @param object $bucketClient Objek bucket GCS (duck-typed).
+     * @param array<string,mixed> $opts
      */
     public function __construct(object $bucketClient, array $opts = [])
     {

@@ -83,7 +83,7 @@ final class ResponseVerifier
         if (($this->config->getMode() === 'aead' || $this->config->getMode() === 'both') && $aeadAlg === SecurePayload::AEAD_ALG) {
             $json = json_decode($rawBody, true);
             $blobB64 = is_array($json) ? ($json['__aead_b64'] ?? '') : '';
-            if ($blobB64 === '') {
+            if (!is_string($blobB64) || $blobB64 === '') {
                 throw new SecurePayloadException('Payload AEAD response tidak ditemukan', SecurePayloadException::BAD_REQUEST);
             }
 

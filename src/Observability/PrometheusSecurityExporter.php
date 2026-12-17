@@ -75,10 +75,10 @@ final class PrometheusSecurityExporter
     {
         $labels = ['event' => $event];
         if ($this->includeClientId && isset($context['clientId'])) {
-            $labels['client_id'] = (string) $context['clientId'];
+            $labels['client_id'] = self::labelString($context['clientId']);
         }
         if ($this->includeKeyId && isset($context['keyId'])) {
-            $labels['key_id'] = (string) $context['keyId'];
+            $labels['key_id'] = self::labelString($context['keyId']);
         }
         $key = $this->labelKey($labels);
 
@@ -180,7 +180,19 @@ final class PrometheusSecurityExporter
     private function labelKeyDecode(string $key): array
     {
         $decoded = json_decode($key, true);
-        return is_array($decoded) ? $decoded : [];
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $out = [];
+        foreach ($decoded as $k => $v) {
+            $out[(string) $k] = self::labelString($v);
+        }
+        return $out;
+    }
+
+    private static function labelString(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 
     private static function escapeLabel(string $value): string

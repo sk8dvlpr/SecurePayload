@@ -77,6 +77,7 @@ final class HeaderGuard
 
     private static function safeName(mixed $name): string
     {
-        return substr(preg_replace('/[\r\n]/', ' ', (string) $name) ?? '', 0, 64);
+        $nameStr = is_scalar($name) ? (string) $name : '';
+        return substr(preg_replace('/[\r\n]/', ' ', $nameStr) ?? '', 0, 64);
     }
 }

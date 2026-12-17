@@ -9,6 +9,7 @@ namespace SecurePayload\Http;
 final class HttpResponseParser
 {
     /**
+     * @param array<string,string> $headers
      * @return array{status:int, headers:array<string,string>, body:mixed, error:?string}
      */
     public static function fromParts(int $status, array $headers, string $bodyStr, ?string $error = null): array
@@ -29,7 +30,11 @@ final class HttpResponseParser
     public static function parseHeaderBlock(string $rawHeaders): array
     {
         $respHeaders = [];
-        foreach (preg_split("/\r?\n/", $rawHeaders) as $line) {
+        $lines = preg_split("/\r?\n/", $rawHeaders);
+        if ($lines === false) {
+            return [];
+        }
+        foreach ($lines as $line) {
             if (strpos($line, ':') !== false) {
                 [$hk, $hv] = array_map('trim', explode(':', $line, 2));
                 if ($hk !== '') {

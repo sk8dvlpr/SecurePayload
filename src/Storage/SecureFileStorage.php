@@ -136,6 +136,9 @@ final class SecureFileStorage
                 'v' => self::STORAGE_FORMAT_VERSION,
                 'file_id' => $fileId,
             ]);
+            if ($aadFrame === false) {
+                throw new SecurePayloadException('Gagal encode AAD frame storage', SecurePayloadException::SERVER_ERROR);
+            }
 
             $enc = EnvelopeCodec::encryptStream($in, $dek, $aadFrame, $this->chunkSize);
             $this->adapter->put($fileId, $enc['blob']);
@@ -375,6 +378,9 @@ final class SecureFileStorage
             'v' => self::STORAGE_FORMAT_VERSION,
             'file_id' => $m->fileId(),
         ]);
+        if ($aadFrame === false) {
+            throw new SecurePayloadException('Gagal encode AAD frame storage', SecurePayloadException::SERVER_ERROR);
+        }
         $plain = EnvelopeCodec::decryptStream($blob, $dek, $aadFrame);
 
         if (strlen($plain) !== $m->size()) {

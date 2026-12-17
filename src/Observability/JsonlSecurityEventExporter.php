@@ -69,8 +69,12 @@ final class JsonlSecurityEventExporter
             throw new \InvalidArgumentException('Path file log JSONL wajib diisi.');
         }
         $this->path = $path;
-        $this->maxSizeBytes = max(0, (int) ($opts['maxSizeBytes'] ?? 0));
-        $this->maxFiles = max(1, (int) ($opts['maxFiles'] ?? 3));
+        $maxSize = $opts['maxSizeBytes'] ?? 0;
+        $maxSizeInt = is_int($maxSize) ? $maxSize : (is_numeric($maxSize) ? (int) $maxSize : 0);
+        $this->maxSizeBytes = max(0, $maxSizeInt);
+        $maxFiles = $opts['maxFiles'] ?? 3;
+        $maxFilesInt = is_int($maxFiles) ? $maxFiles : (is_numeric($maxFiles) ? (int) $maxFiles : 3);
+        $this->maxFiles = max(1, $maxFilesInt);
         $clock = $opts['clock'] ?? null;
         $this->clock = is_callable($clock) ? $clock : static fn (): int => time();
     }
@@ -145,6 +149,8 @@ final class JsonlSecurityEventExporter
 
     /**
      * Susun satu baris JSON dari event + context (sudah disanitasi).
+     *
+     * @param array<string,mixed> $context
      */
     private function buildLine(string $event, array $context): string
     {

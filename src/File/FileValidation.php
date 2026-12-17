@@ -109,7 +109,10 @@ final class FileValidation
         }
 
         $allowedExts = $constraints['allowed_exts'] ?? [];
-        if (is_array($allowedExts) && $allowedExts !== [] && !in_array($ext, array_map('strtolower', $allowedExts), true)) {
+        if (is_array($allowedExts) && $allowedExts !== [] && !in_array($ext, array_map(
+            static fn (mixed $e): string => is_scalar($e) ? strtolower((string) $e) : '',
+            $allowedExts
+        ), true)) {
             return [422, "Ekstensi file tidak diizinkan (.$ext)"];
         }
 
@@ -197,8 +200,12 @@ final class FileValidation
     public static function freadExact($fh, int $len): string
     {
         $buf = '';
-        while (strlen($buf) < $len && !feof($fh)) {
-            $r = fread($fh, $len - strlen($buf));
+        while (!feof($fh)) {
+            $remain = $len - strlen($buf);
+            if ($remain <= 0) {
+                break;
+            }
+            $r = fread($fh, $remain);
             if ($r === false || $r === '') {
                 break;
             }
