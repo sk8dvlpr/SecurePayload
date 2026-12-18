@@ -2,6 +2,11 @@
   "name": "@sk8dvlpr/securepayload-rn",
   "version": "4.0.0",
   "description": "React Native/TypeScript client SDK for SecurePayload protocol v5 (portable core, legacy v4/v3, tanpa node:crypto)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sk8dvlpr/SecurePayload.git",
+    "directory": "packages/rn-sdk"
+  },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

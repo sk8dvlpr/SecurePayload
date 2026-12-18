@@ -2,6 +2,11 @@
   "name": "@sk8dvlpr/securepayload-node",
   "version": "4.0.0",
   "description": "Node.js/TypeScript SDK for SecurePayload protocol v5 (legacy v4/v3 supported)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sk8dvlpr/SecurePayload.git",
+    "directory": "packages/node-sdk"
+  },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
