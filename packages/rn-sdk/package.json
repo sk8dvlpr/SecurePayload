@@ -37,7 +37,7 @@
     "tweetnacl": "^1.0.3"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "tsx": "^4.19.0",
     "typescript": "^5.6.3",
     "vitest": "^5.1.2"
