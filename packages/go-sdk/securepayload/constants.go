@@ -1,11 +1,11 @@
 package securepayload
 
 const (
-	DefaultVersion = "4"
+	DefaultVersion = "5"
 
-	HMACAlg   = "HMAC-SHA256"
+	HMACAlg    = "HMAC-SHA256"
 	Ed25519Alg = "ED25519"
-	AEADAlg   = "XCHACHA20-POLY1305-IETF"
+	AEADAlg    = "XCHACHA20-POLY1305-IETF"
 
 	KDFPurposeAeadReq  = "sp-aead-req"
 	KDFPurposeSignReq  = "sp-sign-req"

@@ -1,0 +1,47 @@
+{
+    "id": "version-mismatch-v4",
+    "protocol_version": "4",
+    "config": {
+        "mode": "hmac",
+        "signAlg": "hmac",
+        "deriveKeys": false,
+        "bindHeaders": [],
+        "server_version": "5",
+        "allowLegacyV4": false
+    },
+    "keys_ref": "standard",
+    "fixed": {
+        "timestamp": 1700000000,
+        "nonce_b64": "AQEBAQEBAQEBAQEBAQEBAQ==",
+        "resp_timestamp": 1700000060,
+        "resp_nonce_b64": "AgICAgICAgICAgICAgICAg=="
+    },
+    "request": {
+        "method": "POST",
+        "path": "/v1/pay",
+        "query": {
+            "a": "1",
+            "b": "2"
+        },
+        "payload": {
+            "amount": 100
+        },
+        "extra_headers": []
+    },
+    "expected": {
+        "headers": {
+            "X-Client-Id": "conf-client",
+            "X-Key-Id": "conf-key-v1",
+            "X-Timestamp": "1700000000",
+            "X-Nonce": "AQEBAQEBAQEBAQEBAQEBAQ==",
+            "X-Signature-Version": "4",
+            "X-Canonical-Request": "UE9TVAovdjEvcGF5CmE9MSZiPTI=",
+            "X-Signature-Algorithm": "HMAC-SHA256",
+            "X-Body-Digest": "sha256=TUu+Wcaq0iRCzeGZpqil8DRAX814+1qBwk7ySd4cRfE=",
+            "X-Signature": "q/IxkLHnGPFP6QugSInojbX8KTj+QmdnxhFgSROL3wo="
+        },
+        "body": "{\"amount\":100}"
+    },
+    "tamper": "Client v4 mengirim ke server v5 tanpa allowLegacyV4",
+    "expected_failure": "version_mismatch"
+}

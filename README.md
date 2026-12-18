@@ -5,11 +5,13 @@
 > Tandatangani (HMAC-SHA256), enkripsi (AEAD XChaCha20-Poly1305), dan lindungi request dari serangan replay — semuanya lewat satu class inti.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/sk8dvlpr/securepayload/ci.yml?branch=main&label=CI&style=flat-square)]()
-[![PHP Version](https://img.shields.io/badge/php-%E2%89%A5%208.0-blue?style=flat-square)]()
+[![PHP Version](https://img.shields.io/badge/php-%E2%89%A5%208.3-blue?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)]()
 [![Packagist Version](https://img.shields.io/packagist/v/sk8dvlpr/securepayload.svg?style=flat-square)](https://packagist.org/packages/sk8dvlpr/securepayload)
 
-**SecurePayload** adalah library PHP 8.0+ yang *framework-agnostic* untuk mengamankan pertukaran data lewat HTTP. Satu class `SecurePayload` berperan sebagai **kedua sisi** sekaligus — sisi *client* (membangun, menandatangani, mengenkripsi request) dan sisi *server* (memverifikasi, mendekripsi request) — tergantung method mana yang Anda panggil. Dilengkapi subsistem **KMS** untuk manajemen kunci per-client dan *key-wrapping*.
+**SecurePayload** adalah library PHP 8.3+ yang *framework-agnostic* untuk mengamankan pertukaran data lewat HTTP. Satu class `SecurePayload` berperan sebagai **kedua sisi** sekaligus — sisi *client* (membangun, menandatangani, mengenkripsi request) dan sisi *server* (memverifikasi, mendekripsi request) — tergantung method mana yang Anda panggil. Dilengkapi subsistem **KMS** untuk manajemen kunci per-client dan *key-wrapping*.
+
+> **Minimum PHP: 8.3** — PHP 8.3 adalah versi minimal yang didukung; cek status dukungan resmi di <https://www.php.net/supported-versions.php>. PHP 8.2.37 hanya sampai EOL 2026-12-31 dan **tidak didukung**. CI dijalankan pada PHP 8.3, 8.4, 8.5, dan 8.6 (plus `nightly`, non-blocking). **Wajib runtime terpatch**: PHP ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1 (CVE-2026-109618/109619 php-src — lihat [`SECURITY.md`](SECURITY.md)).
 
 📚 **User Guide (UI bilingual ID/EN):** folder [`guide/`](guide/) — situs statis siap GitHub Pages. Build: `python guide/tools/generate.py` (output `guide/dist/`). Pratinjau: `cd guide && npx serve dist`. Draf workflow: `guide/.github-workflow-draft/deploy.yml`.
 
@@ -41,16 +43,17 @@ SecurePayload mengatasi ketiganya dengan menyisipkan sekumpulan header keamanan 
   - `hmac` — HMAC-SHA256 (default, secret simetris).
   - `ed25519` — tanda tangan asimetris (client pegang private key, server pegang public key) untuk *non-repudiation*.
   - `hybrid-mldsa44-ed25519` — hybrid Ed25519 + ML-DSA-44 (butuh `pqSigner` yang di-inject; lihat [docs/POST_QUANTUM.md](docs/POST_QUANTUM.md)).
-- **Protokol wire** — default `version` = `'4'` (`SecurePayload::DEFAULT_VERSION`). Client & server harus memakai nilai yang sama; set `version => '3'` bila perlu tetap di protokol v3.
+- **Protokol wire** — default `version` = `'5'` (`SecurePayload::DEFAULT_VERSION`). Client & server harus memakai nilai yang sama. Client `version => '4'` tetap memakai wire v4; server v5 dapat menerima request v4 sementara lewat `allowLegacyV4 => true`. Set `version => '3'` untuk protokol v3 lama.
 - **Proteksi anti-replay** dengan timestamp + nonce. Nonce diingat selama `replayTtl + clockSkew` agar tidak ada celah waktu yang bisa dieksploitasi.
+- **Validasi nonce strict (breaking v5)** — `X-Nonce`/`X-Resp-Nonce` wajib base64 standar kanonik tepat 16 byte (24 karakter, berakhiran `==`); whitespace, padding hilang/berubah, pad bits non-konik, atau hasil decode ≠ 16 byte ditolak `400 BAD_REQUEST` sebelum replay/dekripsi — tanpa fallback byte nol. Replay key memakai nonce kanonik dan tidak menyertakan timestamp. Generator kustom (`nonceGenerator`/`respNonceGenerator`) wajib mengembalikan format ini; legacy v4 via `allowLegacyV4` tetap divalidasi strict (bukan melonggarkan).
 - **Canonicalization simetris** — client & server menghasilkan representasi request yang identik, sehingga verifikasi tahan terhadap manipulasi urutan query atau format path.
 - **Anti signature-spoofing** — server **menurunkan** method/path/query dari input request-nya sendiri, bukan dari header `X-Canonical-Request` (header itu hanya petunjuk debug).
 - **Transfer file aman** — in-memory (`buildFilePayload`), streaming dua langkah (`buildFileStream` + unggah ciphertext), atau **satu request multipart** (`buildFileStreamMultipartRequest` / `verifyFileStreamMultipart`).
 - **Penyimpanan file terenkripsi (envelope)** — DEK per file (XChaCha20-Poly1305 secretstream) di-wrap KEK via KMS; adapter Local/S3/GCS. Lihat [docs/FILE_STORAGE.md](docs/FILE_STORAGE.md).
 - **Secure delivery** — tautan unduhan ber-token HMAC (`sp1`) dengan kedaluwarsa, sekali-pakai, dan binding pemegang. Lihat [docs/SECURE_DELIVERY.md](docs/SECURE_DELIVERY.md).
 - **Key lifecycle** — status kunci `active/retiring/revoked/destroyed`, schedule destroy (crypto-shredding), dan dekripsi arsip payload dengan kunci pencatatnya. Lihat [docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md).
-- **Idempotency** — store hasil eksekusi per header `X-Idempotency-Key`, terpisah dari anti-replay; in-memory atau PSR-16. Lihat [docs/IDEMPOTENCY.md](docs/IDEMPOTENCY.md).
-- **Kompresi & kontrak payload (opt-in)** — `compress => true` (gzip/brotli, anti decompression-bomb) dan `payloadSchema` (subset JSON Schema) di opsi konstruktor.
+- **Idempotency** — store hasil eksekusi per header `X-Idempotency-Key`, terpisah dari anti-replay; in-memory atau PSR-16. `Psr16IdempotencyStore` default fail-closed (error cache → `SecurePayloadException`). Lihat [docs/IDEMPOTENCY.md](docs/IDEMPOTENCY.md).
+- **Kompresi & kontrak payload (opt-in)** — `compress => true` (gzip/brotli, anti decompression-bomb; gzip streaming dibatasi per-chunk, brotli single-shot yang **dapat** mengalokasikan output penuh sebelum post-check `maxBytes` — termasuk saat ekstensi menyediakan API inkremental seperti `brotli_uncompress_init()`/`brotli_uncompress_add()` karena belum dipakai; payload sudah lolos integritas sehingga risiko authenticated memory-exhaustion/DoS; tolak `br`/utamakan gzip untuk payload tak tepercaya, batasi `maxBytes`, hanya terima dari client tepercaya; upgrade path: adopsi `brotli_uncompress_init/add` atau tolak `br`) dan `payloadSchema` (subset JSON Schema) di opsi konstruktor.
 - **Webhook helper** — `WebhookVerifier` membaca method/path/query dari `$_SERVER` (termasuk fallback header nginx/FPM).
 - **Observability** — hook `onSecurityEvent`, `PrometheusSecurityExporter`, dan `OpenTelemetrySecurityExporter` (tracer opsional).
 - **Interop RFC 9421** — `Rfc9421Bridge` memetakan header SecurePayload ↔ `Signature-Input` / `Signature` / `Content-Digest` (HMAC-SHA256).
@@ -66,7 +69,7 @@ SecurePayload mengatasi ketiganya dengan menyisipkan sekumpulan header keamanan 
 - **Aman secara default** — semua perbandingan rahasia memakai `hash_equals` (konstan-waktu), mode `both` tidak bisa di-*downgrade* diam-diam menjadi HMAC-only, dan nonce AEAD diturunkan terikat pada konteks request (mencegah *nonce relocation*).
 - **Validasi kunci ketat** — HMAC secret minimal 32 karakter, kunci AEAD wajib tepat 32 byte.
 - **Siap produksi multi-server** — titik ekstensi `replayStore` memungkinkan cache nonce terpusat (Redis/Memcached).
-- **Kompatibel PHP 8.0–8.3**, `declare(strict_types=1)`, dan lolos PHPStan level 5.
+- **Kompatibel PHP 8.3-8.6** (minimum 8.3; CI juga lolos `nightly` non-blocking), `declare(strict_types=1)`, dan lolos PHPStan level 9 (max).
 - **Pesan error terstruktur** — `SecurePayloadException` membawa kode HTTP (400/401/422/500) dan `context` untuk debugging.
 
 ---
@@ -79,7 +82,7 @@ composer require sk8dvlpr/securepayload
 
 **Requirements:**
 
-- PHP **8.0** atau lebih baru.
+- PHP **8.3** atau lebih baru.
 - Ekstensi `ext-json`, `ext-hash` (wajib).
 - Ekstensi `ext-sodium` (wajib **hanya** untuk mode `aead`/`both`).
 - Ekstensi `ext-curl` (opsional, fallback default untuk `send()`/`sendFile()` jika `httpTransport` tidak diset).
@@ -111,7 +114,7 @@ $ed25519SecretKeyB64 = base64_encode(sodium_crypto_sign_secretkey($pair)); // cl
 $ed25519PublicKeyB64 = base64_encode(sodium_crypto_sign_publickey($pair)); // server
 ```
 
-> ℹ️ Default protokol adalah **`'4'`**. Client & server harus memakai `version` yang sama. Untuk tetap di v3: `'version' => '3'`. Spesifikasi: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+> ℹ️ Default protokol adalah **`'5'`**. Client & server harus memakai `version` yang sama. Client v4 tetap memakai `'version' => '4'`; server v5 yang perlu masa transisi dapat menyetel `allowLegacyV4 => true`. Untuk tetap di v3: `'version' => '3'`. Spesifikasi: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 ---
 
@@ -159,16 +162,18 @@ $res = $client->send($url, 'POST', $payload);
 
 Tanpa cURL maupun `httpTransport`, `send()` melempar exception yang jelas.
 
-### SDK lintas bahasa (Node.js & Go)
+### SDK lintas bahasa (Node.js, Go, React Native, Python)
 
-Partner non-PHP dapat memakai implementasi protokol v3 yang **byte-exact** dengan PHP core:
+Partner non-PHP dapat memakai SDK berikut:
 
-| SDK | Path | Uji |
-|-----|------|-----|
-| Node.js/TypeScript | [`packages/node-sdk`](packages/node-sdk) | `npm test` |
-| Go | [`packages/go-sdk`](packages/go-sdk) | `go test ./...` |
+| SDK | Path | Status |
+|-----|------|--------|
+| Node.js/TypeScript | [`packages/node-sdk`](packages/node-sdk) | Diperbarui ke protokol v5 |
+| Go | [`packages/go-sdk`](packages/go-sdk) | Diperbarui ke protokol v5 |
+| React Native | [`packages/rn-sdk`](packages/rn-sdk) | Diperbarui ke protokol v5 |
+| Python | [`packages/python-sdk`](packages/python-sdk) | Sengaja tetap wire-v3 |
 
-Spesifikasi normatif: [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Test vectors: [`docs/fixtures/v3/`](docs/fixtures/v3/).
+Spesifikasi normatif: [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Test vectors: [`docs/fixtures/v5/`](docs/fixtures/v5/) (default saat ini), [`docs/fixtures/v4/`](docs/fixtures/v4/) (legacy), dan [`docs/fixtures/v3/`](docs/fixtures/v3/).
 
 ### CLI operasional (`securepayload-cli`)
 
@@ -249,7 +254,7 @@ if ($res['ok']) {
 }
 ```
 
-Alur dua langkah (`buildFileStream` + unggah `.sps` terpisah) tetap tersedia untuk protokol v3 maupun sebagai low-level di v4.
+Alur dua langkah (`buildFileStream` + unggah `.sps` terpisah) tetap tersedia untuk protokol v3/v4 maupun sebagai low-level di v5.
 
 ---
 
@@ -303,6 +308,8 @@ $result = $verifier->verifyFromGlobals($_SERVER, (string) file_get_contents('php
 ```
 
 Contoh: [`examples/webhook/verify.php`](examples/webhook/verify.php).
+
+`WebhookVerifier::readHeadersFromServer()` menormalisasi semua nama header `HTTP_*` / `getallheaders()` ke lowercase (`_` → `-`), menggabungkan `Content-Type`/`Content-Length`, dan melempar `SecurePayloadException` (HTTP 422) bila dua header berbeda bernormalisasi sama tetapi nilainya berbeda. `HttpResponseParser` mendukung baris lanjutan (folded header) dan menggabungkan header duplikat case-insensitive dengan `, `.
 
 ### Pilihan API verifikasi
 
@@ -472,6 +479,8 @@ $res = $server->verify($headers, $body, 'POST', '/v1/data', []);
 
 > ⚠️ Nilai header yang diikat **harus sama** dengan yang benar-benar terkirim ke server. Bila memakai `send()`/`sendFile()`, teruskan header tersebut lewat argumen `$extraHeaders` agar konsisten.
 
+> ℹ️ **`X-Payload-Encoding` (v5):** tanpa perlu `bindHeaders`, pada protokol v5 header ini otomatis diikat ke AAD (`h:x-payload-encoding=<value>`) dan ke pesan tanda tangan (`enc=<value>` setelah `bd=sha256:...`) bila ada di request. Mengubah/menghapus/menambah header → `401`. Tanpa header (`compress => false`) wire sama seperti sebelumnya; legacy v3/v4 tidak mengikatnya.
+
 ---
 
 ## 🔑 Derivasi Subkey via HKDF (`deriveKeys`)
@@ -596,7 +605,8 @@ Dokumentasi: [`docs/RFC9421_BRIDGE.md`](docs/RFC9421_BRIDGE.md). Contoh: [`examp
 | :-------------- | :--------- | :------- | :---------------------------------------------------------------------- |
 | `mode`          | string     | `both`   | `hmac` \| `aead` \| `both`.                                            |
 | `signAlg`       | string     | `hmac`   | `hmac` \| `ed25519` \| `hybrid-mldsa44-ed25519`.                       |
-| `version`       | string     | `4`      | Versi protokol; client & server harus sama. Gunakan `'3'` untuk v3.   |
+| `version`       | string     | `5`      | Versi protokol; client & server harus sama pada mode normal. Client v4 eksplisit `'4'`; legacy `'3'`. |
+| `allowLegacyV4` | bool       | `false`  | Opsi server v5: terima request ber-`X-Signature-Version: 4` (AAD/nonce/path v4) dan balas response versi `4`. Validasi header nonce strict tetap berlaku (tidak melonggarkan). Matikan setelah migrasi client selesai. |
 | `clientId`      | string     | —        | Wajib di sisi client.                                                  |
 | `keyId`         | string     | —        | Wajib di sisi client.                                                  |
 | `hmacSecretRaw` | string     | —        | Secret HMAC mentah, **≥ 32 karakter** (signAlg=hmac).                  |
@@ -613,10 +623,17 @@ Dokumentasi: [`docs/RFC9421_BRIDGE.md`](docs/RFC9421_BRIDGE.md). Contoh: [`examp
 | `clockSkew`     | int        | `60`     | Toleransi selisih jam (detik).                                         |
 | `bindHeaders`   | string[]   | `[]`     | Nama header kritikal yang diikat ke AAD AEAD; harus sama di client & server. |
 | `deriveKeys`    | bool       | `false`  | Master key → subkey HKDF per-fungsi; harus sama di client & server.   |
-| `compress`      | bool       | `false`  | Kompresi body sebelum dikirim (brotli bila tersedia, selain itu gzip); label encoding dikirim via header `X-Payload-Encoding`. |
+| `compress`      | bool       | `false`  | Kompresi body sebelum dikirim (brotli bila tersedia, selain itu gzip); label encoding dikirim via header `X-Payload-Encoding`. Pada protokol v5 header ini otomatis terautentikasi (bound AAD + `enc=<value>` di pesan tanda tangan) bila ada; legacy v3/v4 tidak mengikatnya. Gzip didekompresi streaming dengan guard `maxBytes` per-chunk; brotli single-shot (pre-check input + post-check output) yang **dapat** mengalokasikan output penuh sebelum post-check `maxBytes`, termasuk saat ekstensi menyediakan API inkremental (`brotli_uncompress_init()`/`brotli_uncompress_add()`) karena belum dipakai — payload sudah lolos integritas sehingga risiko authenticated memory-exhaustion/DoS; tolak `br`/utamakan gzip untuk payload tak tepercaya, batasi `maxBytes`, hanya terima dari client tepercaya; upgrade path: adopsi `brotli_uncompress_init/add` atau tolak `br`. |
 | `payloadSchema` | array      | —        | Subset JSON Schema (server) divalidasi atas JSON hasil `verify()`; pelanggaran → HTTP 422 + event `payload_schema_invalid`. |
 | `onSecurityEvent` | callable | —        | Hook observasional untuk SIEM/rate-limiter (context tanpa secret).   |
 | `httpTransport` | object\|callable | — | `HttpTransportInterface` atau factory untuk `send()`/`sendFile()`. |
+| `maxBodyBytes` | int | 1048576 | Batas maksimum panjang body request (byte). 0 = nonaktif. |
+| `maxHeaderBytes` | int | 65536 | Batas total byte header request (nama + nilai). 0 = nonaktif. |
+| `maxQueryParams` | int | 100 | Batas jumlah parameter query. 0 = nonaktif. |
+| `gcProbability` | int | 500 | Probabilitas GC file nonce: 1/N per request. 0 = GC nonaktif. |
+| `debugContext` | bool | true | Sertakan kunci `debug` (konteks exception) pada hasil verify/gagal. `false` menghilangkan `debug` untuk produksi. |
+| `webhookHeaderFilter` | bool | false | Filter header WebhookVerifier: hanya header allowlist bila true; default false = pass-through penuh. |
+| `requireReplayStore` | bool | false | Fail closed at construct bila true tanpa `replayStore` dipasang. |
 
 ---
 
@@ -645,14 +662,23 @@ Bila aplikasi sudah punya cache **PSR-16** (`Psr\SimpleCache\CacheInterface`), p
 ```php
 use SecurePayload\ReplayStore\Psr16ReplayStore;
 
+// Default requireAtomic=true: konstruktor melempar InvalidArgumentException
+// bila cache tidak mengekspos method add() atomik yang callable.
 $server = new SecurePayload([
     'mode'        => 'both',
     'keyLoader'   => $loader,
     'replayStore' => new Psr16ReplayStore($cache), // invokable → cocok sebagai callable
 ]);
+
+// Opt-out eksplisit untuk cache PSR-16 murni (best-effort, ada jendela balapan):
+// $replayStore = new Psr16ReplayStore($cache, false);
 ```
 
-> ⚠️ **Atomicity:** PSR-16 inti tidak punya primitif *set-if-not-exists*. Adapter memakai `add()` atomik bila cache menyediakannya, atau jatuh ke `has()+set()` (best-effort) untuk PSR-16 murni — ada jendela balapan kecil pada konkurensi tinggi. Untuk jaminan ketat, gunakan store dengan primitif atomik native (Redis `SET NX` / Memcached `add`). Lihat `examples/replay-store/`. Tambahkan `composer require psr/simple-cache` (dependensi opsional).
+> ⚠️ **Atomicity:** PSR-16 inti tidak punya primitif *set-if-not-exists*. Adapter memakai `add()` atomik bila cache menyediakannya; **default `requireAtomic=true`** menolak konstruksi (`InvalidArgumentException`) bagi cache tanpa `add()`. Opt-out eksplisit `new Psr16ReplayStore($cache, false)` mengaktifkan jalur `has()+set()` (best-effort) untuk PSR-16 murni — ada jendela balapan kecil pada konkurensi tinggi. Untuk jaminan ketat, gunakan store dengan primitif atomik native (Redis `SET NX` / Memcached `add`). Lihat `examples/replay-store/`. Tambahkan `composer require psr/simple-cache` (dependensi opsional).
+
+> ℹ️ **Urutan commit replay:** nonce di-commit setelah autentikasi sukses dan sebelum dekompresi/validasi `payloadSchema`; request terautentikasi yang gagal `422` di tahap itu tetap membakar nonce (replay → `401`). Request dengan auth invalid tidak pernah membakar nonce.
+>
+> ℹ️ **SDK Go/Node:** tanpa `ReplayStore`/`replayStore` eksplisit, server memakai in-memory TTL store per-instance (single-process, replay kedua `401`); produksi multi-proses wajib injeksi shared store.
 
 ---
 
@@ -750,6 +776,8 @@ Implementasi lengkap (middleware client & server) tersedia di folder [`examples/
 | **Node / TypeScript** | [`packages/node-sdk`](packages/node-sdk/) | API mirror PHP; middleware Express & plugin Fastify (`@sk8dvlpr/securepayload-node/express`, `.../fastify`). Wajib raw body sebelum verify. |
 | **Go** | [`packages/go-sdk`](packages/go-sdk/) | API mirror PHP; middleware Gin / Echo / Fiber di package `middleware`. |
 
+Package lain yang tersedia di bawah `packages/`: `rn-sdk`, `python-sdk`, `envoy-authz`, `kong-plugin`.
+
 Deployment mTLS (transport) bersama SecurePayload (aplikasi): [`docs/MTLS_DEPLOYMENT.md`](docs/MTLS_DEPLOYMENT.md).
 
 ---
@@ -760,8 +788,14 @@ Deployment mTLS (transport) bersama SecurePayload (aplikasi): [`docs/MTLS_DEPLOY
 composer install                       # pasang dependensi dev
 composer test                          # jalankan seluruh suite PHPUnit
 vendor/bin/phpunit --testsuite Security  # jalankan satu suite
-composer stan                          # PHPStan level 5 pada src/
+composer stan                          # PHPStan level 9 (max) pada src/
+composer lint                          # lint sintaks portabel (60 file src/)
+composer audit:deps                    # composer audit --locked (advisori keamanan)
+composer unused                        # deteksi dependensi tidak terpakai (composer-unused)
+composer mutation                      # mutation testing (infection; butuh Xdebug/pcov)
 ```
+
+`composer mutation` menerima filter path sebagai argumen, mis. `XDEBUG_MODE=coverage vendor/bin/infection src/Protocol/Canonical.php`. Mutation testing belum dijadikan gerbang CI (lihat `docs/audit/07-gap-closure.md` §5).
 
 ---
 
@@ -772,16 +806,18 @@ composer stan                          # PHPStan level 5 pada src/
 | `X-Client-Id`           | Identitas client.                                   |
 | `X-Key-Id`              | ID kunci yang dipakai.                              |
 | `X-Timestamp`           | Waktu request (validasi kesegaran).                 |
-| `X-Nonce`               | Token unik sekali-pakai (anti-replay).              |
+| `X-Nonce`               | Token unik sekali-pakai (anti-replay); base64 standar kanonik tepat 16 byte (24 char, berakhiran `==`). |
 | `X-Signature`           | Nilai tanda tangan (HMAC / Ed25519 / hybrid).       |
-| `X-Signature-Version`   | Versi protokol (`4` default; atau `3`).             |
+| `X-Signature-Version`   | Versi protokol (`5` default; `4` legacy saat `allowLegacyV4`; atau `3`). |
 | `X-Signature-Algorithm` | `HMAC-SHA256`, `ED25519`, atau `HYBRID-MLDSA44-ED25519`. |
 | `X-Body-Digest`         | Digest SHA-256 dari body (`sha256=...`).            |
 | `X-Canonical-Request`   | Petunjuk debug — **bukan** sumber kebenaran server. |
 | `X-AEAD-Algorithm`      | Algoritma enkripsi (`XCHACHA20-POLY1305-IETF`).     |
 | `X-AEAD-Nonce`          | Nonce AEAD yang terikat konteks request.            |
 | `X-SP-Multipart`        | `1` bila body adalah multipart file stream.         |
-| `X-Resp-*`              | Padanan header di atas untuk **response** (timestamp, nonce, signature, body-digest, AEAD), terikat ke nonce request asal. |
+| `X-Resp-*`              | Padanan header di atas untuk **response** (timestamp, nonce, signature, body-digest, AEAD), terikat ke nonce request asal. `X-Resp-Nonce` mengikuti aturan kanonik 16 byte yang sama. |
+
+> Header nonce (`X-Nonce`, `X-Resp-Nonce`) wajib base64 standar kanonik tepat 16 byte; variasi encoding ditolak `400 BAD_REQUEST` sebelum replay/dekripsi (tanpa fallback byte nol). Generator kustom wajib mengembalikan format kanonik ini — lihat [`docs/PROTOCOL.md`](docs/PROTOCOL.md) §2.3.
 
 ---
 

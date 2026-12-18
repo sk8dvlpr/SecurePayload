@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Installation · SecurePayload</title>
-  <meta name="description" content="PHP 8.0+ requirements, ext-sodium for AEAD, and Composer install steps." />
+  <meta name="description" content="PHP ^8.3 requirements (patched runtime ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1), ext-sodium for AEAD, and Composer install steps." />
   <meta name="sp-asset-base" content="../assets/" />
   <link rel="canonical" href="https://sk8dvlpr.github.io/securepayload/en/installation.html" />
   <link rel="alternate" hreflang="en" href="https://sk8dvlpr.github.io/securepayload/en/installation.html" />
   <link rel="alternate" hreflang="id" href="https://sk8dvlpr.github.io/securepayload/id/installation.html" />
   <link rel="alternate" hreflang="x-default" href="https://sk8dvlpr.github.io/securepayload/en/installation.html" />
   <meta property="og:title" content="Installation · SecurePayload" />
-  <meta property="og:description" content="PHP 8.0+ requirements, ext-sodium for AEAD, and Composer install steps." />
+  <meta property="og:description" content="PHP ^8.3 requirements (patched runtime ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1), ext-sodium for AEAD, and Composer install steps." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://sk8dvlpr.github.io/securepayload/en/installation.html" />
   <link rel="icon" href="../assets/logo/v4-a-shield-code-icon.svg" type="image/svg+xml" />
@@ -40,7 +40,7 @@
         <button type="button" data-theme-set="dark">Dark</button>
         <button type="button" data-theme-set="auto">Auto</button>
       </div>
-      <span class="badge">v3.2.0</span>
+      <span class="badge">v4.0.0</span>
       <a class="top-link" href="https://github.com/sk8dvlpr/SecurePayload" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -117,7 +117,8 @@
 <p>You will install the library and check required extensions.</p>
 <h2 id="needs">Requirements</h2>
 <ul>
-  <li>PHP <strong>≥ 8.0</strong> (CI tests 8.0–8.5)</li>
+  <li>PHP <strong>≥ 8.3</strong> (CI tests 8.3–8.6 + nightly)</li>
+  <li>Patched runtime required <strong>≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1</strong></li>
   <li><code>ext-json</code>, <code>ext-hash</code></li>
   <li><code>ext-sodium</code> required for <code>aead</code>/<code>both</code> and Ed25519</li>
   <li>Optional: <code>ext-curl</code>, PSR-18, PSR-16, cloud KMS SDKs</li>

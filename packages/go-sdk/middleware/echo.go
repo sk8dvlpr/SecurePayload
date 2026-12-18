@@ -7,6 +7,7 @@ import (
 )
 
 // EchoVerify mengembalikan middleware Echo yang memverifikasi request SecurePayload.
+// Path raw diambil dari URL.EscapedPath() (sebelum decode) sesuai kontrak middleware v5.
 func EchoVerify(client *securepayload.Client) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
@@ -16,7 +17,7 @@ func EchoVerify(client *securepayload.Client) echo.MiddlewareFunc {
 				return c.JSON(400, map[string]string{"error": "gagal membaca body"})
 			}
 			headers := HeadersFromHTTP(req.Header)
-			path := req.URL.Path
+			path := req.URL.EscapedPath()
 			if path == "" {
 				path = "/"
 			}
@@ -42,3 +43,4 @@ func EchoVerifyResult(c echo.Context) (securepayload.VerifyResult, bool) {
 	r, ok := v.(securepayload.VerifyResult)
 	return r, ok
 }
+

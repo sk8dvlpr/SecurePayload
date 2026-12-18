@@ -29,13 +29,13 @@ use SecurePayload\Exceptions\SecurePayloadException;
 final class SecureLinkIssuer
 {
     /** TTL maksimum default (detik): 24 jam. */
-    public const DEFAULT_TTL_MAX = 86400;
+    public const int DEFAULT_TTL_MAX = 86400;
 
     /** Panjang minimum HMAC secret (byte), konsisten dengan SecurePayloadConfig. */
-    private const MIN_SECRET_LENGTH = 32;
+    private const int MIN_SECRET_LENGTH = 32;
 
-    private string $hmacSecret;
-    private int $ttlMax;
+    private readonly string $hmacSecret;
+    private readonly int $ttlMax;
 
     /** @var callable callable():int — sumber waktu unix (injectable demi test deterministik) */
     private $clock;
@@ -48,7 +48,7 @@ final class SecureLinkIssuer
      *
      * @throws SecurePayloadException BAD_REQUEST bila secret terlalu pendek atau opts tidak valid.
      */
-    public function __construct(string $hmacSecret, array $opts = [])
+    public function __construct(#[\SensitiveParameter] string $hmacSecret, array $opts = [])
     {
         if (strlen($hmacSecret) < self::MIN_SECRET_LENGTH) {
             throw new SecurePayloadException(

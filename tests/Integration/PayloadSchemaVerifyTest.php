@@ -24,6 +24,7 @@ final class PayloadSchemaVerifyTest extends TestCase
     {
         return new SecurePayload([
             'mode' => 'hmac',
+            'version' => '4',  // this test is about legacy v4 schema behavior
             'clientId' => 'c1',
             'keyId' => 'k1',
             'hmacSecretRaw' => self::HMAC_32,
@@ -48,6 +49,7 @@ final class PayloadSchemaVerifyTest extends TestCase
     {
         return new SecurePayload([
             'mode' => 'hmac',
+            'version' => '4',  // this test is about legacy v4 schema behavior
             'payloadSchema' => $this->schema(),
             'keyLoader' => fn($c, $k) => ['hmacSecret' => self::HMAC_32, 'aeadKeyB64' => null],
             'onSecurityEvent' => function (string $event, array $context): void {
@@ -153,9 +155,17 @@ final class PayloadSchemaVerifyTest extends TestCase
         // persis perilaku tanpa fitur - validasi skema murni opt-in.
         $server = new SecurePayload([
             'mode' => 'hmac',
+            'version' => '5',
             'keyLoader' => fn($c, $k) => ['hmacSecret' => self::HMAC_32, 'aeadKeyB64' => null],
         ]);
-        $client = $this->client();
+        $client = new SecurePayload([
+            'mode' => 'hmac',
+            'version' => '5',
+            'clientId' => 'c1',
+            'keyId' => 'k1',
+            'hmacSecretRaw' => self::HMAC_32,
+        ]);
+        // Request sah HMAC tetapi body bukan JSON → json null → dikembalikan apa adanya
         [$headers, $body] = $client->buildHeadersAndBody('https://api/v1/x', 'POST', ['bebas' => ['struktur' => true]]);
 
         $res = $server->verifyOrThrow($headers, $body, 'POST', '/v1/x', []);

@@ -19,14 +19,30 @@ Dua mekanisme dengan store mirip tapi tujuan bertolak belakang:
 |-------|-------|
 | `IdempotencyStoreInterface` | Kontrak `get($key): ?array` dan `set($key, $result, $ttl)`; `ttl <= 0` = tanpa kedaluwarsa |
 | `ArrayIdempotencyStore` | In-memory: dev/test/proses single-worker. Data hilang saat proses mati, tidak terbagi antar server. Expiry lazy (dibuang saat di-`get`) |
-| `Psr16IdempotencyStore` | Membungkus cache PSR-16 apa pun (Redis/Memcached/APCu via adapter). Prefix default `'sp-idem-'`; nilai non-array dianggap tidak ada (fail-closed) |
+| `Psr16IdempotencyStore` | Membungkus cache PSR-16 apa pun (Redis/Memcached/APCu via adapter). Prefix default `'sp-idem-'`; **default fail-closed** (`$failClosed = true`) — error cache melempar `SecurePayloadException` (kode 500); nilai non-array dianggap miss |
 
 ```php
+use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Idempotency\ArrayIdempotencyStore;
 use SecurePayload\Idempotency\Psr16IdempotencyStore;
 
-$store = new Psr16IdempotencyStore($psr16Cache);      // produksi multi-server
+$store = new Psr16IdempotencyStore($psr16Cache);      // produksi multi-server (default fail-closed)
 $store = new ArrayIdempotencyStore();                 // dev/test saja
+
+// Opt-out eksplisit ke perilaku lama (fail-open, error cache diabaikan):
+// $store = new Psr16IdempotencyStore($psr16Cache, failClosed: false);
+
+try {
+    $saved = $store->get($cacheKey);
+    if ($saved === null) {
+        $body = processPayment(/* ... */);
+        $store->set($cacheKey, ['status' => 201, 'body' => $body], 86400);
+    }
+} catch (SecurePayloadException $e) {
+    // Backend cache gagal — default fail-closed: hentikan/retry, jangan eksekusi buta.
+    http_response_code(503);
+    exit(json_encode(['error' => 'Idempotency store unavailable']));
+}
 ```
 
 ## Pola Pemakaian
@@ -90,6 +106,7 @@ Operasi get-then-set **bukan atomik**: dua retry berkunci sama yang tiba nyaris 
 
 ## Catatan Keamanan
 
+- **Default fail-closed:** `Psr16IdempotencyStore` melempar `SecurePayloadException` (SERVER_ERROR/500) saat `get()`/`set()` gagal karena error backend cache, atau `set()` mengembalikan `false`. Opt-out eksplisit `new Psr16IdempotencyStore($cache, failClosed: false)` mengembalikan perilaku lama (silent swallow/fail-open). Nilai cache non-array tetap dianggap miss.
 - `set()` menyimpan hasil ke shared cache — **jangan memuat data rahasia** (token, secret, PII sensitif) dalam `$result`; simpan body response yang memang ditujukan ke client.
 - Namespace kunci per-endpoint (route/method) agar idempotency key client tidak melompat antar fitur.
 - Validasi panjang/format key sebelum dipakai sebagai bagian cache key (mencegah key abuse/panjang tak wajar).
@@ -102,4 +119,4 @@ Operasi get-then-set **bukan atomik**: dua retry berkunci sama yang tiba nyaris 
 | `IdempotencyStoreInterface::get($key)` | Ambil hasil tersimpan; `null` = belum ada / kedaluwarsa |
 | `IdempotencyStoreInterface::set($key, $result, $ttl)` | Simpan hasil; `ttl <= 0` = tanpa kedaluwarsa |
 | `ArrayIdempotencyStore` | Implementasi in-memory (dev/test/single-worker) |
-| `Psr16IdempotencyStore::__construct(CacheInterface, $prefix)` | Adapter PSR-16; prefix default `'sp-idem-'` |
+| `Psr16IdempotencyStore::__construct(CacheInterface $cache, string $prefix = 'sp-idem-', bool $failClosed = true)` | Adapter PSR-16; prefix default `'sp-idem-'`; `$failClosed = true` default (error cache → `SecurePayloadException`), `false` = fail-open legacy |

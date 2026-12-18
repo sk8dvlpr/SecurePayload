@@ -8,16 +8,39 @@ terhadap protokol v3. Setiap perubahan wajib tetap lolos fixture
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import re
 from typing import Any, Mapping, Optional, Union
 from urllib.parse import quote
 
-from ._crypto import b64_decode_strict, b64_encode, hkdf_sha256
+from ._crypto import b64_encode, hkdf_sha256
 
 BytesLike = Union[bytes, str]
 
 # Panjang nonce XChaCha20-Poly1305 (SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES).
 _XCHACHA_NONCE_LEN = 24
+# Panjang seed nonce X-Nonce/X-Resp-Nonce (base64 kanonik 24 karakter).
+_NONCE_SEED_LEN = 16
+_NONCE_B64_RE = re.compile(r"[A-Za-z0-9+/]{22}==")
+
+
+def decode_nonce_strict(nonce_b64: str) -> bytes:
+    """Decode nonce ``X-Nonce``/``X-Resp-Nonce`` secara ketat.
+
+    Wajib base64 standard kanonik tepat 16 byte (24 karakter ``==``);
+    whitespace, padding hilang, pad bits non-kanonik, panjang salah, dan
+    string kosong ditolak dengan ``ValueError``. Tidak ada fallback zero byte.
+    """
+    if not isinstance(nonce_b64, str) or _NONCE_B64_RE.fullmatch(nonce_b64) is None:
+        raise ValueError("Format nonce tidak valid (harus base64 kanonik 16 byte)")
+    try:
+        raw = base64.b64decode(nonce_b64.encode("ascii"), validate=True)
+    except Exception:
+        raise ValueError("Format nonce tidak valid (harus base64 kanonik 16 byte)") from None
+    if len(raw) != _NONCE_SEED_LEN or base64.b64encode(raw).decode("ascii") != nonce_b64:
+        raise ValueError("Format nonce tidak valid (harus base64 kanonik 16 byte)")
+    return raw
 
 
 def normalize_path(path: str) -> str:
@@ -126,16 +149,19 @@ def aead_nonce_from(nonce_b64: str, method: str, path: str, q_str: str) -> bytes
     """Turunkan nonce AEAD 24-byte terikat konteks request (Aead::aeadNonceFrom).
 
     msg = METHOD\\npath\\nqStr\\nseed(binary); sha256 → potong 24 byte.
-    Seed gagal decode → 16 zero byte (fallback identik PHP).
+    Seed nonce wajib base64 kanonik 16 byte; invalid → ``ValueError``.
     """
-    seed = b64_decode_strict(nonce_b64) or b"\x00" * 16
+    seed = decode_nonce_strict(nonce_b64)
     msg = "\n".join([method.upper(), normalize_path(path), q_str]).encode("utf-8")
     return hashlib.sha256(msg + b"\n" + seed).digest()[:_XCHACHA_NONCE_LEN]
 
 
 def resp_aead_nonce_from(resp_nonce_b64: str, req_nonce_b64: str) -> bytes:
-    """Nonce AEAD response, binding dua arah resp-nonce ↔ req-nonce (Aead::respAeadNonceFrom)."""
-    seed = b64_decode_strict(resp_nonce_b64) or b"\x00" * 16
+    """Nonce AEAD response, binding dua arah resp-nonce ↔ req-nonce (Aead::respAeadNonceFrom).
+
+    RESP nonce wajib base64 kanonik 16 byte; invalid → ``ValueError``.
+    """
+    seed = decode_nonce_strict(resp_nonce_b64)
     msg = ("response\n" + req_nonce_b64).encode("utf-8")
     return hashlib.sha256(msg + b"\n" + seed).digest()[:_XCHACHA_NONCE_LEN]
 

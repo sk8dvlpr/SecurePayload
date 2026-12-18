@@ -3,6 +3,7 @@
  * Semua modul bebas node:* / Buffer (dibuktikan oleh tests/guard.test.ts).
  */
 export {
+  DEFAULT_VERSION,
   SecurePayloadClient,
   collectBoundHeaders,
   parseQueryInput,
@@ -24,6 +25,7 @@ export {
   buildRequestAeadAad,
   buildResponseAeadAad,
   canonicalQuery,
+  decodeNonceStrict,
   deriveSubkey,
   hmacMessage,
   normalizePath,

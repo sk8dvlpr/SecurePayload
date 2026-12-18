@@ -119,9 +119,12 @@ final class GcsStorageAdapterTest extends TestCase
             $adapter->put(self::key(), 'x');
             self::fail('harus melempar SecurePayloadException hasil bungkus');
         } catch (SecurePayloadException $e) {
+            // FILE-02: pesan SDK tidak boleh muncul di top-level; detail pindah
+            // ke context + previous.
             self::assertSame(SecurePayloadException::SERVER_ERROR, $e->getCode());
             self::assertStringContainsString('gagal menyimpan blob', $e->getMessage());
-            self::assertStringContainsString('boom dari gcs', $e->getMessage());
+            self::assertStringNotContainsString('boom dari gcs', $e->getMessage());
+            self::assertSame('boom dari gcs', $e->getContext()['sdkMessage'] ?? null);
             self::assertNotNull($e->getPrevious());
             self::assertSame(555, $e->getPrevious()->getCode());
         }

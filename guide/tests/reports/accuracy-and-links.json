@@ -1,17 +1,17 @@
 {
   "claims": [
     {
-      "claim": "Library version 3.2.0",
+      "claim": "Library version 4.0.0",
       "verified": true,
       "source": "composer.json / badge in UI"
     },
     {
-      "claim": "Protocol default 4",
+      "claim": "Protocol default 5",
       "verified": true,
       "source": "SecurePayload::DEFAULT_VERSION"
     },
     {
-      "claim": "PHP CI 8.0-8.5",
+      "claim": "PHP CI 8.3-8.6 + nightly",
       "verified": true,
       "source": ".github/workflows/ci.yml"
     },

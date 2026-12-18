@@ -1,6 +1,12 @@
 # @sk8dvlpr/securepayload-node
 
-Node.js/TypeScript SDK (protocol v3) for SecurePayload.
+Node.js/TypeScript SDK (protocol v5; v4/v3 legacy) for SecurePayload.
+
+> Default `version` is `'5'`. Use explicit `version: '4'` for a v4 peer (or `allowLegacyV4: true` on a v5 server during migration) and `version: '3'` for legacy.
+
+## Replay store
+
+Tanpa `replayStore` eksplisit, server memakai replay store in-memory default (single-process; nonce diingat selama `replayTtl + clockSkew`). Untuk produksi multi-proses wajib injeksi `replayStore` bersama (mis. Redis/Memcached).
 
 ## Install
 
@@ -25,7 +31,7 @@ npm i express
 import express from 'express';
 import { SecurePayloadNode, verifySecurePayload, readVerifyResult } from '@sk8dvlpr/securepayload-node/express';
 
-const server = new SecurePayloadNode({ mode: 'both', version: '3', keyLoader: ... });
+const server = new SecurePayloadNode({ mode: 'both', version: '5', keyLoader: ... });
 const app = express();
 
 // Wajib: raw body agar signature cocok dengan bytes asli
@@ -38,15 +44,17 @@ app.post('/webhook', express.raw({ type: '*/*' }), verifySecurePayload(server), 
 ## Fastify plugin
 
 ```bash
-npm i fastify
+npm i fastify@^5.12.2
 ```
+
+> Peer dependency: `fastify ^5.12.2` (Fastify 4 tidak lagi didukung).
 
 ```ts
 import Fastify from 'fastify';
 import { SecurePayloadNode } from '@sk8dvlpr/securepayload-node';
 import { fastifySecurePayloadPlugin, readVerifyResult } from '@sk8dvlpr/securepayload-node/fastify';
 
-const server = new SecurePayloadNode({ mode: 'both', version: '3', keyLoader: ... });
+const server = new SecurePayloadNode({ mode: 'both', version: '5', keyLoader: ... });
 const app = Fastify();
 await app.register(fastifySecurePayloadPlugin(server));
 

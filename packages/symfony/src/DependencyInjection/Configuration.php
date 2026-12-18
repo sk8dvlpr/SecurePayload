@@ -21,6 +21,7 @@ final class Configuration implements ConfigurationInterface
             ->children()
                 ->scalarNode('mode')->defaultValue('both')->end()
                 ->scalarNode('version')->defaultValue(\SecurePayload\SecurePayload::DEFAULT_VERSION)->end()
+                ->booleanNode('allow_legacy_v4')->defaultFalse()->end()
                 ->scalarNode('sign_alg')->defaultValue('hmac')->end()
                 ->booleanNode('derive_keys')->defaultFalse()->end()
                 ->integerNode('replay_ttl')->defaultValue(120)->end()

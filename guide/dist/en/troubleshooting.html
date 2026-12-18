@@ -40,7 +40,7 @@
         <button type="button" data-theme-set="dark">Dark</button>
         <button type="button" data-theme-set="auto">Auto</button>
       </div>
-      <span class="badge">v3.2.0</span>
+      <span class="badge">v4.0.0</span>
       <a class="top-link" href="https://github.com/sk8dvlpr/SecurePayload" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -123,7 +123,7 @@
 <details class="acc"><summary>Is response always HMAC?</summary><div class="acc-body"><p>No. Response follows <code>signAlg</code> (HMAC, server Ed25519, or hybrid).</p></div></details>
 <details class="acc"><summary>Default replayTtl / clockSkew?</summary><div class="acc-body"><p>120 and 60 seconds.</p></div></details>
 <details class="acc"><summary>Use X-Canonical-Request to verify?</summary><div class="acc-body"><p>No. Debug only.</p></div></details>
-<details class="acc"><summary>Upgrade v3 → v4?</summary><div class="acc-body"><p>Match <code>version</code> on both sides; see CHANGELOG for multipart wire.</p></div></details>
+<details class="acc"><summary>Upgrade v3/v4 → v5?</summary><div class="acc-body"><p>Match <code>version</code> on both sides. Default is now <code>'5'</code>; a v5 server can accept v4 temporarily via <code>allowLegacyV4</code>, and v3 remains explicit. See CHANGELOG.</p></div></details>
 <details class="acc"><summary>Safe debugging?</summary><div class="acc-body"><p>CLI <code>debug:verify</code> and <code>test:roundtrip</code> — never print secrets.</p></div></details>
 <details class="acc"><summary>Hybrid without pqSigner?</summary><div class="acc-body"><p>It fails closed. Provide an app implementation.</p></div></details>
 <details class="acc"><summary>Small file vs stream?</summary><div class="acc-body"><p>In-memory ≈ ≤10MB; streaming for large files.</p></div></details>

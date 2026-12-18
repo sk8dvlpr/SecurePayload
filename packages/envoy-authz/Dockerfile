@@ -3,7 +3,7 @@
 #
 # Build context harus direktori packages/ (lihat deploy/docker-compose.yml):
 #   docker build -f envoy-authz/Dockerfile -t sp-envoy-authz .
-FROM golang:1.24-alpine AS build
+FROM golang:1.26.12-alpine@sha256:d34389256c71ba781b9caf896befc399bc5327885fe91de8d3edf449a6c04b2c AS build
 
 WORKDIR /src/packages
 
@@ -16,7 +16,7 @@ RUN cd envoy-authz && go mod download
 COPY envoy-authz/cmd ./envoy-authz/cmd
 RUN cd envoy-authz && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/authz ./cmd/server
 
-FROM alpine:3.20
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # Tidak ada secret di image; semua konfigurasi lewat environment saat runtime.
 COPY --from=build /out/authz /usr/local/bin/authz
 # Non-root, tanpa izin menulis apapun.

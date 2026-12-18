@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sk8dvlpr-securepayload"
-version = "0.1.0"
+version = "4.0.0"
 description = "Python SDK untuk SecurePayload protocol v3 (byte-exact dengan PHP core)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -12,7 +12,7 @@ license = { text = "MIT" }
 authors = [{ name = "sk8dvlpr" }]
 keywords = ["securepayload", "hmac", "aead", "xchacha20", "request-signing"]
 dependencies = [
-    "pynacl>=1.5.0",
+    "pynacl>=1.6.2",
 ]
 
 [project.optional-dependencies]

@@ -7,11 +7,20 @@ import (
 	"runtime"
 )
 
-// FixturesRoot mengembalikan path absolut ke docs/fixtures/v3 dari repo root.
-func FixturesRoot() string {
+func fixturesBase() string {
 	_, file, _, _ := runtime.Caller(0)
 	// packages/go-sdk/testutil/fixtures.go -> repo root
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", "docs", "fixtures", "v3"))
+	return filepath.Join(filepath.Dir(file), "..", "..", "..", "docs", "fixtures")
+}
+
+// FixturesRootFor mengembalikan path absolut ke docs/fixtures/<version>.
+func FixturesRootFor(version string) string {
+	return filepath.Join(fixturesBase(), version)
+}
+
+// FixturesRoot mengembalikan path absolut ke docs/fixtures/v3 (kompatibilitas).
+func FixturesRoot() string {
+	return FixturesRootFor("v3")
 }
 
 func LoadJSON(path string, out interface{}) error {
@@ -22,8 +31,8 @@ func LoadJSON(path string, out interface{}) error {
 	return json.Unmarshal(b, out)
 }
 
-func ListJSONFiles(subdir string) ([]string, error) {
-	dir := filepath.Join(FixturesRoot(), subdir)
+func ListJSONFilesIn(root, subdir string) ([]string, error) {
+	dir := filepath.Join(root, subdir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -35,4 +44,8 @@ func ListJSONFiles(subdir string) ([]string, error) {
 		}
 	}
 	return files, nil
+}
+
+func ListJSONFiles(subdir string) ([]string, error) {
+	return ListJSONFilesIn(FixturesRoot(), subdir)
 }

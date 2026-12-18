@@ -1,0 +1,45 @@
+{
+    "id": "normalize-path",
+    "cases": [
+        {
+            "input": "/api/v1/resource",
+            "expected": "/api/v1/resource"
+        },
+        {
+            "input": "/api/v1/",
+            "expected": "/api/v1"
+        },
+        {
+            "input": "/",
+            "expected": "/"
+        },
+        {
+            "input": "",
+            "expected": "/"
+        },
+        {
+            "input": "/a/./b/../c",
+            "expected": "/a/c"
+        },
+        {
+            "input": "/a//b",
+            "expected": "/a/b"
+        },
+        {
+            "input": "/../a",
+            "expected": "/a"
+        },
+        {
+            "input": "/a/b/..",
+            "expected": "/a"
+        },
+        {
+            "input": "/api/user%2Fname",
+            "expected": "/api/user/name"
+        },
+        {
+            "input": "/a/%2e%2e/b",
+            "expected": "/b"
+        }
+    ]
+}

@@ -1,0 +1,12 @@
+{
+    "id": "aead-nonce-request",
+    "input": {
+        "nonce_b64": "AQEBAQEBAQEBAQEBAQEBAQ==",
+        "method": "POST",
+        "path": "/v1/pay",
+        "query_string": "a=1&b=2"
+    },
+    "expected": {
+        "nonce_hex": "f1d9d3f5b8b72b436847f91b061764a8df27aa5f0fe20173"
+    }
+}

@@ -13,19 +13,21 @@ final class NegativeVectorsTest extends TestCase
      */
     public function negativeFixtureProvider(): iterable
     {
-        foreach (FixtureLoader::listJsonFiles('negative') as $path) {
-            $data = FixtureLoader::loadFile($path);
-            yield $data['id'] => [$path];
+        foreach (['v3', 'v5'] as $version) {
+            foreach (FixtureLoader::listJsonFiles('negative', $version) as $path) {
+                $data = FixtureLoader::loadFile($path);
+                yield $version . ':' . $data['id'] => [$path, $version];
+            }
         }
     }
 
     /**
      * @dataProvider negativeFixtureProvider
      */
-    public function testNegativeFixtureRejected(string $path): void
+    public function testNegativeFixtureRejected(string $path, string $version): void
     {
         $fixture = FixtureLoader::loadFile($path);
-        $keys = FixtureLoader::loadKeys($fixture['keys_ref'] ?? 'standard');
+        $keys = FixtureLoader::loadKeys($fixture['keys_ref'] ?? 'standard', $version);
         $config = $fixture['config'];
         $config['protocol_version'] = $fixture['protocol_version'];
         if (isset($fixture['server_config'])) {

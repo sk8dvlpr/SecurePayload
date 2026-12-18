@@ -1,0 +1,15 @@
+{
+  "source": {
+    "directories": ["src"]
+  },
+  "timeout": 20,
+  "logs": {
+    "text": "build/infection.log",
+    "summaryJson": "build/infection-summary.json"
+  },
+  "testFramework": "phpunit",
+  "phpUnit": {
+    "configDir": ".",
+    "customPath": "vendor/bin/phpunit.bat"
+  }
+}

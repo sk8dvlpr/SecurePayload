@@ -1,7 +1,7 @@
 {
   "name": "@sk8dvlpr/securepayload-node",
-  "version": "0.1.0",
-  "description": "Node.js/TypeScript SDK for SecurePayload protocol v4 (v3 fixtures supported)",
+  "version": "4.0.0",
+  "description": "Node.js/TypeScript SDK for SecurePayload protocol v5 (legacy v4/v3 supported)",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -27,9 +27,12 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
+  "engines": {
+    "node": ">=22.12"
+  },
   "peerDependencies": {
     "express": "^4.18.0",
-    "fastify": "^4.0.0"
+    "fastify": "^5.12.2"
   },
   "peerDependenciesMeta": {
     "express": {
@@ -45,7 +48,7 @@
     "express": "^4.21.2",
     "fastify": "^5.12.5",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.2"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@stablelib/xchacha20poly1305": "^2.0.1",

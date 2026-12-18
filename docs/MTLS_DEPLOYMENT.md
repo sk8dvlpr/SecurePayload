@@ -2,7 +2,7 @@
 
 Dokumen ini menjelaskan cara menggabungkan **mutual TLS (mTLS)** di lapisan transport dengan **SecurePayload** di lapisan aplikasi. Keduanya orthogonal: mTLS memverifikasi identitas koneksi TLS; SecurePayload memverifikasi integritas, autentikasi, dan (opsional) kerahasiaan payload HTTP.
 
-**Wire protocol v3 tidak berubah** — panduan ini hanya arsitektur deployment.
+**Wire protocol tidak diubah oleh panduan ini** — panduan ini hanya arsitektur deployment. Default saat ini v5 (`DEFAULT_VERSION = '5'`); v4 hanya diterima server v5 bila `allowLegacyV4 => true`.
 
 ---
 
@@ -91,7 +91,7 @@ server {
     location /webhook {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME /var/www/examples/webhook/verify.php;
-        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
     }
 }
 ```
@@ -123,7 +123,7 @@ Event keamanan tidak memuat secret atau plaintext.
 
 | Topik | Lokasi |
 |-------|--------|
-| Protokol v3 | [`docs/PROTOCOL.md`](PROTOCOL.md) |
+| Protokol v5 (legacy v4/v3) | [`docs/PROTOCOL.md`](PROTOCOL.md) |
 | Webhook helper | [`src/Webhook/WebhookVerifier.php`](../src/Webhook/WebhookVerifier.php) |
 | Node middleware | [`packages/node-sdk/README.md`](../packages/node-sdk/README.md) |
 | Replay Redis | [`examples/replay-store/redis.php`](../examples/replay-store/redis.php) |

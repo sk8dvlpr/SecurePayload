@@ -10,6 +10,7 @@ use SecurePayload\Exceptions\KeyDestroyedException;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Protocol\Aead;
 use SecurePayload\Protocol\Canonical;
+use SecurePayload\Protocol\Digest;
 use SecurePayload\Protocol\Hkdf;
 use SecurePayload\SecurePayload;
 
@@ -48,28 +49,28 @@ use SecurePayload\SecurePayload;
  */
 final class KeyLifecycleManager
 {
-    private PDO $pdo;
-    private string $table;
-    private string $colClient;
-    private string $colKey;
-    private string $colHmac;
-    private string $colAeadB64;
-    private string $colWrapped;
-    private string $colKekId;
-    private string $colStatus;
-    private string $colValidUntil;
+    private readonly PDO $pdo;
+    private readonly string $table;
+    private readonly string $colClient;
+    private readonly string $colKey;
+    private readonly string $colHmac;
+    private readonly string $colAeadB64;
+    private readonly string $colWrapped;
+    private readonly string $colKekId;
+    private readonly string $colStatus;
+    private readonly string $colValidUntil;
 
     /**
      * Fitur destroy opsional (kolom destroy_after, lihat docs/migrations/002_key_destroy.sql).
      * Default false agar kompatibel dengan skema lama; scheduleDestroy()/destroyIfDue()
      * menolak bekerja ketika fitur ini tidak diaktifkan.
      */
-    private bool $useDestroyAfter;
-    private string $colDestroyAfter;
+    private readonly bool $useDestroyAfter;
+    private readonly string $colDestroyAfter;
 
     /** Replikasi opsi deriveKeys SecurePayloadConfig untuk rekonstruksi subkey AEAD arsip. */
-    private bool $deriveKeys;
-    private string $version;
+    private readonly bool $deriveKeys;
+    private readonly string $version;
 
     /** @var list<string> Nama header kritikal yang diikat AAD saat verifikasi asli. */
     private array $bindHeaders;
@@ -77,11 +78,11 @@ final class KeyLifecycleManager
     /** @var callable */
     private $clock;
 
-    private ?Kms $kms;
+    private readonly ?Kms $kms;
 
     /**
      * @param PDO      $pdo  Koneksi database (harus sudah terkoneksi).
-     * @param array    $opts Opsi penamaan tabel/kolom (mirror DbKeyProvider):
+     * @param array<string,mixed> $opts Opsi penamaan tabel/kolom (mirror DbKeyProvider):
      *                       ['table'=>'...', 'colClient'=>'...', 'colKey'=>'...',
      *                        'colHmac'=>'...', 'colAeadB64'=>'...', 'colWrapped'=>'...',
      *                        'colKekId'=>'...',
@@ -98,19 +99,19 @@ final class KeyLifecycleManager
     public function __construct(PDO $pdo, array $opts = [], ?Kms $kms = null)
     {
         $this->pdo = $pdo;
-        $this->table = $opts['table'] ?? 'secure_keys';
-        $this->colClient = $opts['colClient'] ?? 'client_id';
-        $this->colKey = $opts['colKey'] ?? 'key_id';
-        $this->colHmac = $opts['colHmac'] ?? 'hmac_secret';
-        $this->colAeadB64 = $opts['colAeadB64'] ?? 'aead_key_b64';
-        $this->colWrapped = $opts['colWrapped'] ?? 'wrapped_b64';
-        $this->colKekId = $opts['colKekId'] ?? 'kek_id';
-        $this->colStatus = $opts['colStatus'] ?? 'status';
-        $this->colValidUntil = $opts['colValidUntil'] ?? 'valid_until';
+        $this->table = self::strOpt($opts['table'] ?? null, 'secure_keys');
+        $this->colClient = self::strOpt($opts['colClient'] ?? null, 'client_id');
+        $this->colKey = self::strOpt($opts['colKey'] ?? null, 'key_id');
+        $this->colHmac = self::strOpt($opts['colHmac'] ?? null, 'hmac_secret');
+        $this->colAeadB64 = self::strOpt($opts['colAeadB64'] ?? null, 'aead_key_b64');
+        $this->colWrapped = self::strOpt($opts['colWrapped'] ?? null, 'wrapped_b64');
+        $this->colKekId = self::strOpt($opts['colKekId'] ?? null, 'kek_id');
+        $this->colStatus = self::strOpt($opts['colStatus'] ?? null, 'status');
+        $this->colValidUntil = self::strOpt($opts['colValidUntil'] ?? null, 'valid_until');
         $this->useDestroyAfter = (bool) ($opts['useDestroyAfter'] ?? false);
-        $this->colDestroyAfter = $opts['colDestroyAfter'] ?? 'destroy_after';
+        $this->colDestroyAfter = self::strOpt($opts['colDestroyAfter'] ?? null, 'destroy_after');
         $this->deriveKeys = !empty($opts['deriveKeys']);
-        $this->version = (string) ($opts['version'] ?? SecurePayload::DEFAULT_VERSION);
+        $this->version = self::strOpt($opts['version'] ?? null, SecurePayload::DEFAULT_VERSION);
         $bind = $opts['bindHeaders'] ?? [];
         $this->bindHeaders = [];
         if (is_array($bind)) {
@@ -120,7 +121,8 @@ final class KeyLifecycleManager
                 }
             }
         }
-        $this->clock = $opts['clock'] ?? static fn (): int => time();
+        $clockOpt = $opts['clock'] ?? null;
+        $this->clock = is_callable($clockOpt) ? $clockOpt : static fn (): int => time();
         $this->kms = $kms;
     }
 
@@ -294,15 +296,17 @@ final class KeyLifecycleManager
      *  3. status revoked    -> SecurePayloadException UNAUTHORIZED.
      *  4. status retiring dengan grace habis (now > valid_until, atau valid_until NULL
      *     — selaras isKeyLoadable() DbKeyProvider) -> UNAUTHORIZED.
-     *  5. Material AEAD: aead_key_b64 dipakai apa adanya; jika kosong, unwrap wrapped_b64
-     *     via KMS dengan AAD context identik DbKeyProvider. Tanpa keduanya (mode hmac) ->
-     *     BAD_REQUEST "arsip mode hmac tidak memiliki ciphertext".
-     *  6. Nonce direkonstruksi dari X-Nonce arsip + method/path/query ARSIP (server-derived;
-     *     header X-Canonical-Request sengaja TIDAK dipercaya — security invariant).
-     *  7. Kunci final = master dari baris DB lalu HKDF subkey bila opsi deriveKeys aktif
-     *     (asumsi lengkap di docblock kelas).
-     *  8. Ciphertext = field __aead_b64 pada JSON body arsip; AAD dibangun dari versi +
-     *     timestamp header arsip + bindHeaders yang dikonfigurasi (replikasi verifier).
+     *  5. Header arsip dinormalisasi + validasi keberadaan, lalu material AEAD diresolusi:
+     *     aead_key_b64 dipakai apa adanya; jika kosong, unwrap wrapped_b64 via KMS dengan
+     *     AAD context identik DbKeyProvider. Tanpa keduanya (mode hmac) -> BAD_REQUEST
+     *     "arsip mode hmac tidak memiliki ciphertext". Bila deriveKeys aktif, master key
+     *     di-HKDF dengan versi protokol DARI HEADER arsip (v4/v5).
+     *  6. Nonce direkonstruksi dari X-Nonce arsip + method/path/query ARSIP dan versi
+     *     header (server-derived; header X-Canonical-Request sengaja TIDAK dipercaya —
+     *     security invariant).
+     *  7. Ciphertext = field __aead_b64 pada JSON body arsip.
+     *  8. AAD dibangun dari versi + timestamp header arsip + bindHeaders yang dikonfigurasi
+     *     (+ context v5: cid/kid/method/path/query) — replikasi verifier; lalu dekripsi.
      *
      * @param array{client_id:mixed,key_id:mixed,ciphertext:mixed,
      *              headers:mixed,method:mixed,path:mixed,query:mixed} $log
@@ -380,10 +384,7 @@ final class KeyLifecycleManager
             );
         }
 
-        // 5. Material kunci AEAD dari baris.
-        $keyRaw = $this->resolveAeadKeyRaw($row, $cid, $kid);
-
-        // Header arsip dinormalisasi UPPERCASE seperti pada RequestVerifier.
+        // 5. Header arsip dinormalisasi UPPERCASE + material kunci diresolusi (pakai versi header).
         $headers = $this->normalizeHeaders(is_array($log['headers'] ?? null) ? $log['headers'] : []);
         $nonceB64 = $headers[self::upper(SecurePayload::HX_NONCE)] ?? '';
         $ver = $headers[self::upper(SecurePayload::HX_SIG_VER)] ?? '';
@@ -394,15 +395,33 @@ final class KeyLifecycleManager
                 SecurePayloadException::BAD_REQUEST
             );
         }
+        if (Digest::decodeNonceStrict($nonceB64) === null) {
+            throw new SecurePayloadException(
+                'Header X-Nonce arsip tidak valid (wajib base64 kanonik 16 byte).',
+                SecurePayloadException::BAD_REQUEST
+            );
+        }
+        if (!in_array($ver, ['3', '4', '5'], true)) {
+            throw new SecurePayloadException(
+                "Versi protokol arsip tidak didukung ('{$ver}').",
+                SecurePayloadException::BAD_REQUEST
+            );
+        }
+        $keyRaw = $this->resolveAeadKeyRaw($row, $cid, $kid, $ver);
 
-        // 6. Nonce direkonstruksi dari konteks request ARSIP (server-derived).
-        $method = strtoupper((string) ($log['method'] ?? ''));
-        $path = Canonical::normalizePath(((string) ($log['path'] ?? '')) ?: '/');
+        // 6. Nonce direkonstruksi dari konteks request ARSIP (server-derived) + versi header.
+        $methodRaw = $log['method'] ?? '';
+        $method = strtoupper(is_scalar($methodRaw) ? (string) $methodRaw : '');
+        $pathRaw = $log['path'] ?? '';
+        $pathStr = is_scalar($pathRaw) ? (string) $pathRaw : '';
+        $rawPath = $pathStr !== '' ? $pathStr : '/';
+        $path = Canonical::normalizePath($rawPath, $ver);
         $qStr = $this->canonicalQueryString($log['query'] ?? []);
-        $nonceCalc = Aead::aeadNonceFrom($nonceB64, $method, $path, $qStr);
+        $nonceCalc = Aead::aeadNonceFrom($nonceB64, $method, $rawPath, $qStr, $ver);
 
-        // 8. Ciphertext dari rawBody arsip (struktur JSON __aead_b64 persis RequestVerifier).
-        $rawBody = (string) ($log['ciphertext'] ?? '');
+        // 7. Ciphertext dari rawBody arsip (struktur JSON __aead_b64 persis RequestVerifier).
+        $cipherRaw = $log['ciphertext'] ?? '';
+        $rawBody = is_scalar($cipherRaw) ? (string) $cipherRaw : '';
         if ($rawBody === '') {
             throw new SecurePayloadException('Ciphertext arsip kosong.', SecurePayloadException::BAD_REQUEST);
         }
@@ -422,12 +441,12 @@ final class KeyLifecycleManager
             throw new SecurePayloadException('Ekstensi sodium diperlukan untuk dekripsi arsip AEAD.', SecurePayloadException::SERVER_ERROR);
         }
 
-        // AAD: replikasi persis verifier — versi + timestamp dari HEADER arsip, plus
-        // header terikat (bindHeaders) sesuai konfigurasi saat verifikasi asli.
+        // 8. AAD: replikasi persis verifier — versi + timestamp dari HEADER arsip, header
+        //    terikat (bindHeaders), plus context v5 (cid/kid/method/path/query); lalu dekripsi.
         $boundHeaders = $this->collectBoundHeaders($headers);
         $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(
             $ct,
-            Aead::buildRequestAeadAad($ver, $tsStr, $boundHeaders),
+            Aead::buildRequestAeadAad($ver, $tsStr, $boundHeaders, $cid, $kid, $method, $path, $qStr),
             $nonceCalc,
             $keyRaw
         );
@@ -518,7 +537,7 @@ final class KeyLifecycleManager
      *
      * @param array<string,mixed> $row
      */
-    private function resolveAeadKeyRaw(array $row, string $cid, string $kid): string
+    private function resolveAeadKeyRaw(array $row, string $cid, string $kid, string $ver = ''): string
     {
         $aeadB64 = $row[$this->colAeadB64] ?? null;
         $aeadB64 = (is_string($aeadB64) && $aeadB64 !== '') ? $aeadB64 : null;
@@ -572,9 +591,11 @@ final class KeyLifecycleManager
             );
         }
 
-        // 7. Replikasi SecurePayloadConfig::deriveSubkey() — no-op bila deriveKeys nonaktif.
+        // Replikasi SecurePayloadConfig::deriveSubkey() — no-op bila deriveKeys nonaktif.
+        // Versi diambil dari header arsip (v4/v5) agar subkey cocok dengan saat verifikasi asli.
         if ($this->deriveKeys) {
-            $keyRaw = Hkdf::deriveKey($keyRaw, SecurePayload::KDF_PURPOSE_AEAD_REQ . '|v' . $this->version);
+            $keyVersion = $ver === '' ? $this->version : $ver;
+            $keyRaw = Hkdf::deriveKey($keyRaw, SecurePayload::KDF_PURPOSE_AEAD_REQ . '|v' . $keyVersion);
         }
         return $keyRaw;
     }
@@ -591,7 +612,7 @@ final class KeyLifecycleManager
             /** @var array<string,mixed> $query */
             return Canonical::canonicalQuery($query);
         }
-        parse_str((string) $query, $qArr);
+        parse_str(is_scalar($query) ? (string) $query : '', $qArr);
         return Canonical::canonicalQuery($qArr);
     }
 
@@ -609,7 +630,7 @@ final class KeyLifecycleManager
             if (!is_string($k)) {
                 continue;
             }
-            $out[self::upper($k)] = (string) $v;
+            $out[self::upper($k)] = is_scalar($v) ? (string) $v : '';
         }
         return $out;
     }
@@ -643,12 +664,33 @@ final class KeyLifecycleManager
     /** Status kosong/null dinormalisasi ke ACTIVE (selaras DbKeyProvider). */
     private function normalizeStatus(mixed $status): string
     {
-        return ($status === null || $status === '') ? KeyStatus::ACTIVE : (string) $status;
+        return is_scalar($status) && (string) $status !== '' ? (string) $status : KeyStatus::ACTIVE;
     }
 
     private function intOrNull(mixed $v): ?int
     {
-        return ($v === null || $v === '') ? null : (int) $v;
+        if (is_int($v)) {
+            return $v;
+        }
+        if (is_float($v)) {
+            return (int) $v;
+        }
+        if (is_bool($v)) {
+            return $v ? 1 : 0;
+        }
+        if (is_string($v) && $v !== '') {
+            return (int) $v;
+        }
+
+        return null;
+    }
+
+    /**
+     * Normalisasi opsi konfigurasi string dengan fallback default.
+     */
+    private static function strOpt(mixed $value, string $default): string
+    {
+        return is_scalar($value) && (string) $value !== '' ? (string) $value : $default;
     }
 
     private static function upper(string $s): string

@@ -19,12 +19,12 @@ use SecurePayload\Storage\StorageAdapterInterface;
 final class LocalStorageAdapter implements StorageAdapterInterface
 {
     /** Pola key file_id: 32 karakter hex lowercase (D2/D7). */
-    private const KEY_PATTERN = '/^[a-f0-9]{32}$/';
+    private const string KEY_PATTERN = '/^[a-f0-9]{32}$/';
 
-    private string $rootDir;
+    private readonly string $rootDir;
 
     /** Permission file blob hasil put() (default 0660). */
-    private int $fileMode;
+    private readonly int $fileMode;
 
     /**
      * @param array{dirMode?:int,fileMode?:int} $opts
@@ -77,7 +77,8 @@ final class LocalStorageAdapter implements StorageAdapterInterface
         return $this->rootDir . DIRECTORY_SEPARATOR . $key;
     }
 
-    public function put(string $key, string $contents): void
+    #[\Override]
+    public function put(string $key, #[\SensitiveParameter] string $contents): void
     {
         $path = $this->resolvePath($key);
         // Tmp di direktori yang sama supaya rename bersifat atomik (satu filesystem).
@@ -100,6 +101,7 @@ final class LocalStorageAdapter implements StorageAdapterInterface
         }
     }
 
+    #[\Override]
     public function get(string $key): string
     {
         $path = $this->resolvePath($key);
@@ -113,6 +115,7 @@ final class LocalStorageAdapter implements StorageAdapterInterface
         return $contents;
     }
 
+    #[\Override]
     public function delete(string $key): void
     {
         $path = $this->resolvePath($key);
@@ -123,6 +126,7 @@ final class LocalStorageAdapter implements StorageAdapterInterface
         }
     }
 
+    #[\Override]
     public function exists(string $key): bool
     {
         $path = $this->resolvePath($key);

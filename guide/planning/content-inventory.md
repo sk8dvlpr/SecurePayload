@@ -1,31 +1,29 @@
 # Content Inventory — SecurePayload User Guide
 
-Sumber diverifikasi dari repo pada 2026-09-30. Audit: `audit/REPORT.md` + `audit/VERIFY.md`.
+Sumber diverifikasi dari repo pada 2026-12-18. Audit historis: `audit/REPORT.md` + `audit/VERIFY.md`.
 
 ## Versi aktual
 
 | Item | Nilai | Sumber |
 |------|-------|--------|
 | Package | sk8dvlpr/securepayload | composer.json |
-| Library | 3.2.0 | composer.json, CHANGELOG |
-| Protocol default | 4 | SecurePayload::DEFAULT_VERSION |
+| Library | 4.0.0 | CHANGELOG, ROADMAP |
+| Protocol default | 5 | SecurePayload::DEFAULT_VERSION |
 | License | MIT | composer.json |
-| PHP require | >=8.0 | composer.json |
-| CI matrix | 8.0–8.5 | .github/workflows/ci.yml |
+| PHP require | ^8.3 (runtime terpatch ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1) | composer.json, README |
+| CI matrix | 8.3–8.6 + nightly (experimental) | .github/workflows/ci.yml |
 | Third-party audit | Belum ada | audit/REPORT.md |
 
 ### Ketidakcocokan untuk pembaca
 
-1. Protocol v4 default — samakan client dan server; gunakan `version => '3'` bila perlu.
-2. Node/Go SDK `DEFAULT_VERSION = '4'` (fixtures v3 tetap ada).
+1. Protocol v5 default — samakan client dan server; v4 legacy butuh `allowLegacyV4 => true` di server v5; gunakan `version => '3'` bila perlu.
+2. Node/Go/RN SDK default `5` (`DEFAULT_VERSION`/`DefaultVersion`); Python SDK sengaja tetap wire-v3; fixtures v3/v4 tetap ada (v5 current).
 3. README response masih bilang selalu HMAC; kode mengikuti `signAlg`. Panduan mengikuti kode.
-4. `requireReplayStore` ada di kode/`SECURITY.md`, belum di tabel README.
-5. PHP 8.5 teruji di CI; tulis jujur tanpa klaim audit manual 8.5 lokal.
+4. PHP CI matrix 8.3–8.6 + nightly; tulis jujur tanpa klaim test manual di luar CI.
 
 ## Requirements
 
-- Wajib: PHP >= 8.0, `ext-json`, `ext-hash`
-- Untuk `aead`/`both`/Ed25519/stream: `ext-sodium`
+- Wajib: PHP ^8.3 (runtime terpatch ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1), `ext-json`, `ext-hash`, `ext-sodium`
 - Opsional: `ext-curl`, PSR-18, PSR-16, cloud KMS SDKs, OTel
 - Hybrid ML-DSA: `pqSigner` disuplai aplikasi (tidak dibundle)
 
@@ -34,11 +32,11 @@ Sumber diverifikasi dari repo pada 2026-09-30. Audit: `audit/REPORT.md` + `audit
 - `hmac` = tanda tangan saja; `aead` = kunci saja; `both` = keduanya (default)
 - `signAlg`: `hmac` | `ed25519` | `hybrid-mldsa44-ed25519`
 - Response mengikuti `signAlg` (HMAC bersama, atau keypair **server** Ed25519/hybrid)
-- Defaults: `replayTtl=120`, `clockSkew=60`, `deriveKeys=false`, `compress=false`, `requireReplayStore=false`
+- Defaults: `replayTtl=120`, `clockSkew=60`, `deriveKeys=false`, `compress=false`, `requireReplayStore=false`, `allowLegacyV4=false`
 
 ## Opsi konstruktor
 
-`mode`, `signAlg`, `version`, `clientId`, `keyId`, `hmacSecretRaw`, `aeadKeyB64`, `ed25519*`, `mldsa*`, `pqSigner`, `keyLoader`, `replayStore`, `requireReplayStore`, `replayTtl`, `clockSkew`, `bindHeaders`, `deriveKeys`, `compress`, `payloadSchema`, `onSecurityEvent`, `httpTransport`, `clock`, `nonceGenerator`, `respNonceGenerator`
+`mode`, `signAlg`, `version`, `clientId`, `keyId`, `hmacSecretRaw`, `aeadKeyB64`, `ed25519*`, `mldsa*`, `pqSigner`, `keyLoader`, `replayStore`, `requireReplayStore`, `replayTtl`, `clockSkew`, `bindHeaders`, `deriveKeys`, `compress`, `payloadSchema`, `onSecurityEvent`, `httpTransport`, `clock`, `nonceGenerator`, `respNonceGenerator`, `allowLegacyV4`, `debugContext`, `maxBodyBytes`, `maxHeaderBytes`, `maxQueryParams`, `webhookHeaderFilter`, `requireHttps`
 
 ## Method publik
 
@@ -80,6 +78,6 @@ CLI: `keys:generate`, `keys:rotate`, `debug:verify`, `test:roundtrip`, `doctor`.
 
 **Wajib:** samakan version; method/path/query dari server; `replayStore` + `requireReplayStore` multi-server; HTTPS; `signAlg` server-side; HMAC ≥32 / AEAD 32 byte; `deriveKeys`/`bindHeaders` match; private Ed25519 request tidak di server; sanitasi filename; jangan log secret; jangan http produksi.
 
-**Hati-hati:** Vault `derived=true`; PSR-16 `requireAtomic`; EnvKeyProvider `[A-Za-z0-9_]`; CLI mask secrets; `pqSigner` wajib hybrid; mode hmac tidak enkripsi; file in-memory ≤ ~10 MB; LocalKms untuk dev; jendela replay = `replayTtl + clockSkew`.
+**Hati-hati:** Vault `derived=true`; `Psr16ReplayStore` default `requireAtomic=true`; `Psr16IdempotencyStore` default fail-closed; EnvKeyProvider `[A-Za-z0-9_]`; CLI mask secrets; `pqSigner` wajib hybrid; mode hmac tidak enkripsi; file in-memory ≤ ~10 MB; LocalKms untuk dev; jendela replay = `replayTtl + clockSkew`.
 
 **Saran:** belum audit pihak ketiga; HTTP status/Content-Type response belum diikat ke wire (batasan desain).

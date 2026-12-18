@@ -24,7 +24,7 @@ func TestGinVerifySuccess(t *testing.T) {
 		KeyID:         "k1",
 		HMACSecretRaw: hmacSecret,
 		Clock:         func() int64 { return 1_700_000_000 },
-		NonceGen:      func() string { return "bm9uY2UxMjM0NTY3ODkw" }, // base64("nonce1234567890")
+		NonceGen:      func() string { return "bm9uY2UxMjM0NTY3ODkwMQ==" }, // base64("nonce12345678901")
 	})
 	server := securepayload.New(securepayload.Options{
 		Mode:          securepayload.ModeHMAC,

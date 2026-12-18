@@ -27,12 +27,13 @@ use Throwable;
  */
 final class GcsStorageAdapter implements StorageAdapterInterface
 {
-    private const KEY_PATTERN = '/^[a-f0-9]{32}$/';
+    private const string KEY_PATTERN = '/^[a-f0-9]{32}$/';
 
-    private object $bucket;
+    private readonly object $bucket;
 
     /**
      * @param object $bucketClient Objek bucket GCS (duck-typed).
+     * @param array<string,mixed> $opts
      */
     public function __construct(object $bucketClient, array $opts = [])
     {
@@ -46,7 +47,8 @@ final class GcsStorageAdapter implements StorageAdapterInterface
         $this->bucket = $bucketClient;
     }
 
-    public function put(string $key, string $contents): void
+    #[\Override]
+    public function put(string $key, #[\SensitiveParameter] string $contents): void
     {
         self::assertKey($key);
         try {
@@ -56,6 +58,7 @@ final class GcsStorageAdapter implements StorageAdapterInterface
         }
     }
 
+    #[\Override]
     public function get(string $key): string
     {
         self::assertKey($key);
@@ -83,6 +86,7 @@ final class GcsStorageAdapter implements StorageAdapterInterface
         return $out;
     }
 
+    #[\Override]
     public function delete(string $key): void
     {
         self::assertKey($key);
@@ -101,6 +105,7 @@ final class GcsStorageAdapter implements StorageAdapterInterface
         }
     }
 
+    #[\Override]
     public function exists(string $key): bool
     {
         self::assertKey($key);
@@ -133,13 +138,15 @@ final class GcsStorageAdapter implements StorageAdapterInterface
 
     /**
      * Bungkus error SDK dengan konteks operasi Indonesia (chain previous tetap terjaga).
+     * Pesan top-level GENERIK — pesan SDK tidak disematkan di top-level (bisa
+     * membocorkan bucket/endpoint); detail pindah ke context + chain $previous.
      */
     private static function wrap(Throwable $e, string $action): SecurePayloadException
     {
         return new SecurePayloadException(
-            'GcsStorageAdapter: ' . $action . ': ' . $e->getMessage(),
+            'GcsStorageAdapter: ' . $action . ' — detail SDK di context/exception sebelumnya',
             SecurePayloadException::SERVER_ERROR,
-            [],
+            ['sdkException' => get_class($e), 'sdkMessage' => $e->getMessage()],
             $e
         );
     }

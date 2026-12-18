@@ -14,7 +14,7 @@ use SecurePayload\SecurePayload;
 final class FileStreamService
 {
     public function __construct(
-        private SecurePayloadConfig $config,
+        private readonly SecurePayloadConfig $config,
     ) {
     }
 
@@ -117,24 +117,25 @@ final class FileStreamService
         try {
             $this->config->ensureSodium();
 
-            $header = base64_decode((string) ($manifest['header_b64'] ?? ''), true);
+            $headerRaw = $manifest['header_b64'] ?? null;
+            $header = is_string($headerRaw) ? base64_decode($headerRaw, true) : false;
             if (!is_string($header) || strlen($header) !== SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES) {
                 return ['ok' => false, 'status' => 400, 'error' => 'Header stream pada manifest tidak valid'];
             }
-            $expectSize = (int) ($manifest['size'] ?? -1);
-            $expectDigest = (string) ($manifest['cipher_digest'] ?? '');
-            $name = FileValidation::sanitizeFileName((string) ($manifest['name'] ?? 'unknown'));
+            $expectSize = self::intVal($manifest['size'] ?? null, -1);
+            $expectDigest = self::strVal($manifest['cipher_digest'] ?? null);
+            $name = FileValidation::sanitizeFileName(self::strVal($manifest['name'] ?? null, 'unknown'));
             if ($expectSize < 0 || $expectDigest === '') {
                 return ['ok' => false, 'status' => 400, 'error' => 'Manifest stream tidak lengkap'];
             }
 
-            $maxSize = (int) ($constraints['max_size'] ?? 50 * 1024 * 1024); // default 50MB untuk file besar
+            $maxSize = self::intVal($constraints['max_size'] ?? null, 50 * 1024 * 1024); // default 50MB untuk file besar
             if ($expectSize > $maxSize) {
                 return ['ok' => false, 'status' => 413, 'error' => "Ukuran file ($expectSize bytes) melebihi batas ($maxSize bytes)"];
             }
 
             $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-            $extErr = FileValidation::fileExtensionError($ext, $constraints);
+            $extErr = FileValidation::fileExtensionError($ext, $constraints, $name);
             if ($extErr !== null) {
                 return ['ok' => false, 'status' => $extErr[0], 'error' => $extErr[1]];
             }
@@ -144,7 +145,7 @@ final class FileStreamService
             }
 
             $key = $this->config->deriveSubkey($this->config->getAeadKeyRaw(), SecurePayload::KDF_PURPOSE_AEAD_STREAM);
-            $ad = FileValidation::streamAAD((string) ($manifest['v'] ?? $this->config->getVersion()));
+            $ad = FileValidation::streamAAD(self::strVal($manifest['v'] ?? null, $this->config->getVersion()));
 
             $in = fopen($encPath, 'rb');
             $out = fopen($destPath, 'wb');
@@ -239,7 +240,7 @@ final class FileStreamService
                 'file' => [
                     'name' => $name,
                     'size' => $written,
-                    'type' => (string) ($manifest['type'] ?? 'application/octet-stream'),
+                    'type' => self::strVal($manifest['type'] ?? null, 'application/octet-stream'),
                     'path' => $destPath,
                 ],
             ];
@@ -266,6 +267,16 @@ final class FileStreamService
         if ($removeDest && is_file($destPath)) {
             @unlink($destPath);
         }
+    }
+
+    private static function intVal(mixed $value, int $default): int
+    {
+        return is_int($value) ? $value : (is_numeric($value) ? (int) $value : $default);
+    }
+
+    private static function strVal(mixed $value, string $default = ''): string
+    {
+        return is_scalar($value) ? (string) $value : $default;
     }
 
     /**

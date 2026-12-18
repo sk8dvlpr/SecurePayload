@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Multipart Files · SecurePayload</title>
-  <meta name="description" content="Guide to Multipart Files in SecurePayload v3.2.0." />
+  <meta name="description" content="Guide to Multipart Files in SecurePayload v4.0.0." />
   <meta name="sp-asset-base" content="../../assets/" />
   <link rel="canonical" href="https://sk8dvlpr.github.io/securepayload/en/features/file-multipart.html" />
   <link rel="alternate" hreflang="en" href="https://sk8dvlpr.github.io/securepayload/en/features/file-multipart.html" />
   <link rel="alternate" hreflang="id" href="https://sk8dvlpr.github.io/securepayload/id/features/file-multipart.html" />
   <link rel="alternate" hreflang="x-default" href="https://sk8dvlpr.github.io/securepayload/en/features/file-multipart.html" />
   <meta property="og:title" content="Multipart Files · SecurePayload" />
-  <meta property="og:description" content="Guide to Multipart Files in SecurePayload v3.2.0." />
+  <meta property="og:description" content="Guide to Multipart Files in SecurePayload v4.0.0." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://sk8dvlpr.github.io/securepayload/en/features/file-multipart.html" />
   <link rel="icon" href="../../assets/logo/v4-a-shield-code-icon.svg" type="image/svg+xml" />
@@ -40,7 +40,7 @@
         <button type="button" data-theme-set="dark">Dark</button>
         <button type="button" data-theme-set="auto">Auto</button>
       </div>
-      <span class="badge">v3.2.0</span>
+      <span class="badge">v4.0.0</span>
       <a class="top-link" href="https://github.com/sk8dvlpr/SecurePayload" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -114,7 +114,7 @@
     <main id="main" class="site-main">
       <article class="prose">
         
-<p><strong>What is this?</strong> Secure manifest + ciphertext in one multipart request (wire v4).</p>
+<p><strong>What is this?</strong> Secure manifest + ciphertext in one multipart request (default wire v5; v4 legacy).</p>
 <h2 id="when">When to use</h2>
 <p>X-SP-Multipart marks the flow.</p>
 <h2 id="how">How it works (analogy)</h2>
@@ -122,7 +122,7 @@
 <h2 id="api">Related API</h2>
 <p><code>buildFileStreamMultipartRequest</code></p>
 <aside class="callout warn" role="note"><span class="icon" aria-hidden="true">!</span><div><div class="label">Warning</div><p>Also see <a href="../warnings.html">Warnings</a>. Defaults: replayTtl=120, clockSkew=60.</p></div></aside>
-<details class="acc"><summary>Technical details</summary><div class="acc-body"><p>Default protocol 4. Library v3.2.0. signAlg is server-controlled.</p></div></details>
+<details class="acc"><summary>Technical details</summary><div class="acc-body"><p>Default protocol 5. Library v4.0.0. signAlg is server-controlled.</p></div></details>
 <p><a href="index.html">← Features hub</a></p>
 
       </article>

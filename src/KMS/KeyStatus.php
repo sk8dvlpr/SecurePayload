@@ -8,9 +8,9 @@ namespace SecurePayload\KMS;
  */
 final class KeyStatus
 {
-    public const ACTIVE = 'active';
-    public const RETIRING = 'retiring';
-    public const REVOKED = 'revoked';
+    public const string ACTIVE = 'active';
+    public const string RETIRING = 'retiring';
+    public const string REVOKED = 'revoked';
     /** Kunci telah dihancurkan (destroy) — tidak dapat dipulihkan untuk dekripsi. */
-    public const DESTROYED = 'destroyed';
+    public const string DESTROYED = 'destroyed';
 }

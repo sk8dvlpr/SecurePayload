@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Versions &amp; Upgrading · SecurePayload</title>
-  <meta name="description" content="Library v3.2.0, protocol default 4, and upgrade notes." />
+  <meta name="description" content="Library v4.0.0, default protocol 5, legacy v4/v3, and upgrade notes." />
   <meta name="sp-asset-base" content="../assets/" />
   <link rel="canonical" href="https://sk8dvlpr.github.io/securepayload/en/versions.html" />
   <link rel="alternate" hreflang="en" href="https://sk8dvlpr.github.io/securepayload/en/versions.html" />
   <link rel="alternate" hreflang="id" href="https://sk8dvlpr.github.io/securepayload/id/versions.html" />
   <link rel="alternate" hreflang="x-default" href="https://sk8dvlpr.github.io/securepayload/en/versions.html" />
   <meta property="og:title" content="Versions &amp; Upgrading · SecurePayload" />
-  <meta property="og:description" content="Library v3.2.0, protocol default 4, and upgrade notes." />
+  <meta property="og:description" content="Library v4.0.0, default protocol 5, legacy v4/v3, and upgrade notes." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://sk8dvlpr.github.io/securepayload/en/versions.html" />
   <link rel="icon" href="../assets/logo/v4-a-shield-code-icon.svg" type="image/svg+xml" />
@@ -40,7 +40,7 @@
         <button type="button" data-theme-set="dark">Dark</button>
         <button type="button" data-theme-set="auto">Auto</button>
       </div>
-      <span class="badge">v3.2.0</span>
+      <span class="badge">v4.0.0</span>
       <a class="top-link" href="https://github.com/sk8dvlpr/SecurePayload" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -115,11 +115,19 @@
       <article class="prose">
         
 <ul>
-  <li>Library <strong>v3.2.0</strong></li>
-  <li>Default protocol <strong>4</strong> (<code>SecurePayload::DEFAULT_VERSION</code>)</li>
-  <li>PHP CI 8.0–8.5</li>
+  <li>Library <strong>v4.0.0</strong></li>
+  <li>Default protocol <strong>5</strong> (<code>SecurePayload::DEFAULT_VERSION</code>)</li>
+  <li>PHP CI 8.3–8.6 + nightly</li>
 </ul>
-<aside class="callout info" role="note"><span class="icon" aria-hidden="true">i</span><div><div class="label">Upgrade</div><p>Keep version aligned on client & server. Wire v4 adds multipart file streaming.</p></div></aside>
+<h3>Wire protocol v5</h3>
+<ul>
+  <li>Request AAD binds version, timestamp, <code>client</code>, <code>key</code>, method, normalized path, canonical query, and sorted <code>bindHeaders</code>.</li>
+  <li>Request AEAD nonce is domain-separated with a <code>v5</code> prefix; response AAD uses <code>resp-v5</code>.</li>
+  <li><code>normalizePath</code> v5 performs <code>rawurldecode</code>, resolves <code>.</code>/<code>..</code> (clamped at root), and collapses slashes.</li>
+  <li><code>X-Nonce</code>/<code>X-Resp-Nonce</code> headers must be canonical standard base64 of exactly 16 bytes (24 chars ending <code>==</code>); whitespace, altered padding, non-canonical pad bits, or wrong length is rejected 400 before replay/decrypt. Legacy v4 via <code>allowLegacyV4</code> receives the same strict validation.</li>
+  <li>Middleware must pass the raw request path (not already decoded/normalized) into <code>verify()</code>; avoid double-decoding.</li>
+</ul>
+<aside class="callout info" role="note"><span class="icon" aria-hidden="true">i</span><div><div class="label">Upgrade</div><p>Keep <code>version</code> aligned on client & server. Default is v5; multipart requests work on legacy v4 and v5.</p></div></aside>
 <p>See the repository CHANGELOG for breaking changes.</p>
 
       </article>

@@ -19,7 +19,7 @@ namespace SecurePayload\Delivery\Internal;
 final class LinkCodec
 {
     /** Prefix versi format token. */
-    public const VERSION = 'sp1';
+    public const string VERSION = 'sp1';
 
     private function __construct()
     {
@@ -47,7 +47,7 @@ final class LinkCodec
     /**
      * Hitung signature HMAC-SHA256 (binary raw) atas string kanonik.
      */
-    public static function sign(string $canonical, string $hmacSecret): string
+    public static function sign(string $canonical, #[\SensitiveParameter] string $hmacSecret): string
     {
         return hash_hmac('sha256', $canonical, $hmacSecret, true);
     }

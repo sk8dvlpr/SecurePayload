@@ -17,7 +17,7 @@ export interface VerifyResult {
 export interface SecurePayloadClientOptions {
   mode?: Mode;
   signAlg?: SignAlg;
-  /** Versi protokol ("3" atau "4"). Default "4". */
+  /** Versi protokol ("3", "4", atau "5"). Default "5". */
   version?: string;
   clientId?: string;
   keyId?: string;

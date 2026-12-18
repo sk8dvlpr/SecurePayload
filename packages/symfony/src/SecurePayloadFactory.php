@@ -76,11 +76,40 @@ final class SecurePayloadFactory
             'mode' => (string) ($config['mode'] ?? 'both'),
             'version' => (string) ($config['version'] ?? SecurePayload::DEFAULT_VERSION),
             'signAlg' => (string) ($config['sign_alg'] ?? 'hmac'),
-            'deriveKeys' => !empty($config['derive_keys']),
+            'deriveKeys' => self::parseBool($config['derive_keys'] ?? false),
             'bindHeaders' => is_array($config['bind_headers'] ?? null) ? $config['bind_headers'] : [],
             'replayTtl' => (int) ($config['replay_ttl'] ?? 120),
             'clockSkew' => (int) ($config['clock_skew'] ?? 60),
+            'allowLegacyV4' => self::parseBool($config['allow_legacy_v4'] ?? false),
         ];
+    }
+
+    /**
+     * Parser bool eksplisit, fail-closed untuk nilai tak dikenal.
+     */
+    private static function parseBool(mixed $value, bool $default = false): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+        if ($value === null || $value === '') {
+            return $default;
+        }
+        if (is_int($value)) {
+            return $value === 1 ? true : ($value === 0 ? false : $default);
+        }
+        if (is_float($value)) {
+            return $value == 1.0 ? true : ($value == 0.0 ? false : $default);
+        }
+        if (!is_string($value)) {
+            return $default;
+        }
+
+        return match (strtolower(trim($value))) {
+            '1', 'true', 'yes', 'on' => true,
+            '0', 'false', 'no', 'off' => false,
+            default => $default,
+        };
     }
 
     /**
@@ -98,9 +127,9 @@ final class SecurePayloadFactory
             $db = $server['db'] ?? [];
             $dbProvider = new DbKeyProvider($pdo, [
                 'table' => $db['table'] ?? 'secure_keys',
-                'useKeyLifecycle' => !empty($db['use_key_lifecycle']),
-                'useEd25519' => !empty($db['use_ed25519']),
-                'useEd25519Server' => !empty($db['use_ed25519_server']),
+                'useKeyLifecycle' => self::parseBool($db['use_key_lifecycle'] ?? false),
+                'useEd25519' => self::parseBool($db['use_ed25519'] ?? false),
+                'useEd25519Server' => self::parseBool($db['use_ed25519_server'] ?? false),
             ]);
 
             return static fn (string $cid, string $kid): array => $dbProvider->load($cid, $kid);
@@ -120,7 +149,7 @@ final class SecurePayloadFactory
         if ($secret === '') {
             return null;
         }
-        if (!empty($client['hmac_secret_is_hex'])) {
+        if (self::parseBool($client['hmac_secret_is_hex'] ?? false)) {
             $bin = hex2bin($secret);
 
             return $bin !== false ? $bin : $secret;

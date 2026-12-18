@@ -15,7 +15,7 @@ plaintext ──▶ [DEK acak 32 byte] ──▶ secretstream frames ──▶ b
 
 - **Blob di adapter** bersifat *self-contained*: ciphertext frame secretstream tanpa metadata apa pun. Integritasnya diverifikasi terhadap `cipher_digest` milik manifest sebelum dekripsi.
 - **Manifest** adalah satu-satunya tempat metadata hidup (wrapped DEK, AAD context, digest, ukuran, timestamp). Objek `FileManifest` immutable — serialisasi dengan `toArray()` dan muat ulang dengan `FileManifest::fromArray()`.
-- Format storage internal bernilai `SecureFileStorage::STORAGE_FORMAT_VERSION = '1'` — independen dari wire protocol v3/v4. Algoritma stream tercatat di `alg` (`XCHACHA20POLY1305-SECRETSTREAM`).
+- Format storage internal bernilai `SecureFileStorage::STORAGE_FORMAT_VERSION = '1'` — independen dari wire protocol (v5/v4/v3). Algoritma stream tercatat di `alg` (`XCHACHA20POLY1305-SECRETSTREAM`).
 
 ## Quick Start (Standalone)
 
