@@ -1,0 +1,54 @@
+name: Publish Node SDK
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Build & Publish (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: node-sdk
+            npm-name: "@sk8dvlpr/securepayload-node"
+          - package: rn-sdk
+            npm-name: "@sk8dvlpr/securepayload-rn"
+    steps:
+      # action-pinned: https://github.com/actions/checkout (tag v4, lightweight)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Setup Node
+        # action-pinned: https://github.com/actions/setup-node (tag v7.1.0, lightweight)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Pin npm CLI (Trusted Publishing requires >= 11.5.1)
+        run: npm install -g npm@11.21.1
+      - name: Install dependencies
+        working-directory: packages/${{ matrix.package }}
+        run: npm ci
+      - name: Test
+        working-directory: packages/${{ matrix.package }}
+        run: npm test
+      - name: Build
+        working-directory: packages/${{ matrix.package }}
+        run: npm run build
+      - name: Publish to npm (Trusted Publishing)
+        working-directory: packages/${{ matrix.package }}
+        env:
+          NPM_NAME: ${{ matrix.npm-name }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "${NPM_NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "${NPM_NAME}@${VERSION} already published; skipping."
+          else
+            npm publish --access public --provenance
+          fi
