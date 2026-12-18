@@ -65,7 +65,7 @@
             "dist": {
                 "type": "path",
                 "url": "../..",
-                "reference": "c801096cb972ba327ca76fea7fe8c27d261be44e"
+                "reference": "c023b117e95f8ae576e440762798aeb937067286"
             },
             "require": {
                 "ext-hash": "*",
