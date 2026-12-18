@@ -24,6 +24,20 @@ jobs:
     steps:
       # action-pinned: https://github.com/actions/checkout (tag v4, lightweight)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Setup PHP
+        if: matrix.package == 'node-sdk'
+        # action-pinned: https://github.com/shivammathur/setup-php (tag v2)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.3'
+          extensions: sodium, json
+          coverage: none
+      - name: Sync composer.lock
+        if: matrix.package == 'node-sdk'
+        run: composer update --lock --no-install
+      - name: Install PHP dependencies (interop)
+        if: matrix.package == 'node-sdk'
+        run: composer install --prefer-dist --no-interaction --no-progress
       - name: Setup Node
         # action-pinned: https://github.com/actions/setup-node (tag v7.1.0, lightweight)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
