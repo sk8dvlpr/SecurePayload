@@ -15,8 +15,12 @@ use RuntimeException;
  */
 final class KeyDestroyedException extends RuntimeException
 {
+    /** @var array<string,mixed> */
     private array $context = [];
 
+    /**
+     * @param array<string,mixed> $context
+     */
     public function __construct(string $message = '', int $code = 410, array $context = [])
     {
         parent::__construct($message, $code);

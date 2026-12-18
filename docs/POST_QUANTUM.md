@@ -43,4 +43,4 @@ Without `pqSigner`, construction throws.
 
 ## Version
 
-Shipped in library **3.1.0**. Compatible with protocol version 4 (default) or explicit `version => '3'`.
+Shipped in library **3.1.0**. Compatible with protocol versions `3`, `4`, and `5` (current default `5`; v4/v3 legacy).

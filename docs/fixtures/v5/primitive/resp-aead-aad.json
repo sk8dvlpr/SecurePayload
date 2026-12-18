@@ -1,0 +1,11 @@
+{
+    "id": "resp-aead-aad",
+    "input": {
+        "version": "5",
+        "req_nonce_b64": "AQEBAQEBAQEBAQEBAQEBAQ==",
+        "resp_timestamp": "1700000060"
+    },
+    "expected": {
+        "aad": "resp-v5|req=AQEBAQEBAQEBAQEBAQEBAQ==|ts=1700000060"
+    }
+}

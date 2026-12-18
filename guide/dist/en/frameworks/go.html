@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Go · SecurePayload</title>
-  <meta name="description" content="Guide to Go in SecurePayload v3.2.0." />
+  <meta name="description" content="Guide to Go in SecurePayload v4.0.0." />
   <meta name="sp-asset-base" content="../../assets/" />
   <link rel="canonical" href="https://sk8dvlpr.github.io/securepayload/en/frameworks/go.html" />
   <link rel="alternate" hreflang="en" href="https://sk8dvlpr.github.io/securepayload/en/frameworks/go.html" />
   <link rel="alternate" hreflang="id" href="https://sk8dvlpr.github.io/securepayload/id/frameworks/go.html" />
   <link rel="alternate" hreflang="x-default" href="https://sk8dvlpr.github.io/securepayload/en/frameworks/go.html" />
   <meta property="og:title" content="Go · SecurePayload" />
-  <meta property="og:description" content="Guide to Go in SecurePayload v3.2.0." />
+  <meta property="og:description" content="Guide to Go in SecurePayload v4.0.0." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://sk8dvlpr.github.io/securepayload/en/frameworks/go.html" />
   <link rel="icon" href="../../assets/logo/v4-a-shield-code-icon.svg" type="image/svg+xml" />
@@ -40,7 +40,7 @@
         <button type="button" data-theme-set="dark">Dark</button>
         <button type="button" data-theme-set="auto">Auto</button>
       </div>
-      <span class="badge">v3.2.0</span>
+      <span class="badge">v4.0.0</span>
       <a class="top-link" href="https://github.com/sk8dvlpr/SecurePayload" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -115,7 +115,7 @@
       <article class="prose">
         
 <p>Gin/Echo/Fiber middleware in packages/go-sdk.</p>
-<aside class="callout warn" role="note"><span class="icon" aria-hidden="true">!</span><div><div class="label">Raw body</div><p>Read the raw body before the framework parses JSON if the signature covers the body.</p></div></aside>
+<aside class="callout warn" role="note"><span class="icon" aria-hidden="true">!</span><div><div class="label">Raw body &amp; raw path</div><p>Read the raw body before the framework parses JSON if the signature covers the body. Pass the raw request path (not already decoded/normalized) into verify(); avoid double-decoding.</p></div></aside>
 <div class="code"><span class="lang">go</span><button type="button" data-copy aria-label="Copy">Copy</button><pre><code>// TEST only — see examples/ and packages/\n// Pass server method/path/query into verify()</code></pre></div>
 <p><a href="../warnings.html">Production warnings →</a></p>
 

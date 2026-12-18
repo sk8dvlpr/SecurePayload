@@ -2,8 +2,8 @@
 
 Dokumen ini adalah **source of truth** untuk roadmap library. Skill agent merujuk ke file ini: `.claude/skills/securepayload/securepayload-roadmap/SKILL.md`.
 
-**Versi library saat ini:** 3.2.0  
-**Versi protokol default:** `4` (`SecurePayload::DEFAULT_VERSION`)
+**Versi library saat ini:** 4.0.0  
+**Versi protokol default:** `5` (`SecurePayload::DEFAULT_VERSION`; rilis 4.0.0)
 
 ---
 
@@ -36,6 +36,7 @@ Dokumen ini adalah **source of truth** untuk roadmap library. Skill agent meruju
 | 18d | Post-quantum hybrid signing (ML-DSA44+Ed25519) | 3.1.0 | ✅ Done |
 | M1 (plan §5.4) | Watermark forensik `retrieveStream()` | — | ✅ Done |
 | M6 | Dashboard admin MVP (`JsonlSecurityEventExporter` + viewer read-only) | — | ✅ Done |
+| 19 | Protokol v5 (SEC-08 AAD context binding, SEC-10 path canonicalization, `allowLegacyV4`) + hardening M1 (F-04..F-07) | 4.0.0 | ✅ Done |
 
 ---
 
@@ -260,6 +261,63 @@ Phase 9 → … → Phase 17 → Phase 18 (18a → 18b → 18c → 18d) ✅
 ```
 
 Phase 18 menyelesaikan backlog terjadwal.
+
+---
+
+## Post-Audit Backlog (2026-10)
+
+### P0 - Segera (keamanan & blocker rilis)
+
+| Item | Temuan | Owner | Effort | Kriteria selesai |
+|---|---|---|---|---|
+| Remediasi lockfile `packages/symfony` | CVE-2026-108082 (http-foundation), CVE-2026-109413 (yaml); lock di 6.4.42 | backend | S | ✅ Selesai 2026-12-17 — `symfony/*` 7.4.27; `composer audit --locked` bersih; lockfile di-commit |
+| Refresh lockfile `packages/laravel` | 19 advisori dev-deps (framework/commonmark/flysystem) | backend | S | ✅ Selesai 2026-12-17 — Laravel 13.48, Testbench 11.4, PHPUnit 11.5.58; `composer audit --locked` bersih |
+| SHA-pin 5 action tersisa | `deploy-guide.yml`, `sync-composer-lock.yml` | devops | S | ✅ Selesai 2026-12-17 — semua `uses:` di-pin ke commit SHA (checkout v4, setup-php v2, configure-pages v5, upload-pages-artifact v3, deploy-pages v4) |
+| Ops: PHP runtime >= 8.3.38 / 8.4.29 / 8.5.14 / 8.6.1 | CVE-2026-109618/109619 (php-src, eksploitasi aktif) | ops | S | ✅ Requirement didokumentasikan (8.3.38+/8.4.29+/8.5.14+/8.6.1+); library tetap `php: ^8.3`, PHP 8.2.37 hanya sampai EOL 2026-12-31 dan tidak didukung; CI matrix 8.3/8.4/8.5/8.6 + nightly. ⚠️ Ops prod tetap wajib patch runtime |
+
+### P1 - Rilis berikutnya (4.0.0, protokol v5)
+
+- ✅ **DONE:** Protokol v5 — SEC-01/SEC-08 AAD context-binding (`v5`, `client=`, `key=`, `m=`, `p=`, `q=`, bound `h:`), SEC-10 path canonicalization (`rawurldecode`, resolve `.`/`..`, collapse slashes), nonce AEAD domain-separated, `DEFAULT_VERSION = '5'`, `allowLegacyV4` (default false) untuk masa transisi, conformance fixtures `docs/fixtures/v5/` (v3/v4 dipertahankan). SDK Node/Go/RN diperbarui ke v5; Python tetap wire-v3.
+- ✅ **DONE:** Hardening M1 F-04..F-07 (gzip streaming bounded guard; `Psr16IdempotencyStore` fail-closed default; `Psr16ReplayStore` `requireAtomic=true` default; normalisasi/tabrakan header webhook + folded/duplicate header parser).
+- Rilis mayor 4.0.0: minimum PHP 8.3, default fail-closed, entry `UPGRADE.md` lengkap (sudah ditulis). Rilis 4.0.0 disiapkan (2026-12-18; tag mengikuti workflow release).
+
+### P2 - Peningkatan kualitas & DX
+
+- PHPUnit 11 + hapus `convertDeprecationsToExceptions` (N4, paired change) — root masih PHPUnit 10.5; `packages/laravel` sudah 11.5.58.
+- ✅ go-sdk: `fiber` 2.52.16, `echo` 4.16.6, `x/crypto` 0.62.0, transitive `brotli`/`fasthttp`/`compress` dipatch; go directive 1.26.12; `govulncheck` bersih.
+- ✅ python-sdk: PyNaCl >= 1.6.2; lockfile (uv/pip-tools) belum ditambahkan.
+- ✅ rn-sdk: vitest 5.1.2; node-sdk & rn-sdk: `engines.node >= 22.12`; CI `node-version: 24`.
+- ✅ 5 paket PHP: `require.php ^8.3` + `config.platform.php` + refresh lock (test + PHPStan paket lulus).
+- ✅ node-sdk: peer/dev fastify `^5.12.2` (resolved 5.12.10); `npm audit` 0.
+- ✅ dependabot: tambah rn-sdk (npm) dan python-sdk (pip).
+- ✅ Dockerfile `packages/envoy-authz`: digest-pin `golang:1.26.12-alpine` + `alpine:3.25` (build daemon tidak aktif saat verifikasi lokal).
+- ⏳ Bersih-bersih artefak lokal: `.phase_snapshots/`, `audit/poc/` (di luar git).
+
+### P3 - Fitur & ekosistem
+
+- RedisReplayStore (contoh + resep `SET NX EX`), PSR-15 middleware, rotasi kunci otomatis KMS, observability ramah-cardinality, multi-DB `DbKeyProvider`, benchmark.
+
+### Milestone Rilis
+
+| Versi | Target | Isi | Risiko | Rollback |
+|---|---|---|---|---|
+| 4.0.0 | 2026-12-18 | Min PHP 8.3, protokol v5 (SEC-01/SEC-08, SEC-10), fail-closed default | breaking wire v4->v5 | `allowLegacyV4=true` + pin klien v4 |
+| 4.1.0 | 2027-Q1 | remediasi dependensi + PHPUnit 11 | rendah | revert lockfile |
+| 4.2.0 | 2027-Q2 | DX/tooling + middleware | rendah | tanpa perubahan wire |
+
+### Quick Wins (< 1 jam) vs Investasi Besar
+
+- Quick wins: SHA-pin actions ✅, scripts composer (`analyse`/`cs-check`/`audit:deps`) ✅, refresh lock paket PHP ✅, bump engines/CI Node ✅, pin PyNaCl ✅, bump Go deps + toolchain 1.26.12 ✅.
+- Investasi besar: protokol v5 + fixtures lintas-versi, mutation testing, PSR-15 middleware, rotasi kunci KMS.
+
+### Definition of Done per Milestone
+
+- Suite hijau di PHP 8.3/8.4/8.5/8.6 tanpa deprecation.
+- PHPStan level max lulus.
+- Conformance v3/v4/v5 byte-exact.
+- README/UPGRADE/SECURITY/CHANGELOG akurat dan contoh tervalidasi.
+- `composer audit` bersih, atau sisa temuan terdokumentasi dengan mitigasi.
+- Setiap fix punya test regresi + review kode.
 
 ---
 

@@ -5,12 +5,12 @@
   "license": "MIT",
   "authors": [{ "name": "sk8dvlpr" }],
   "require": {
-    "php": ">=8.0",
+    "php": "^8.3",
     "slim/slim": "^4.12",
     "psr/http-server-middleware": "^1.0",
     "psr/http-client": "^1.0",
     "psr/http-factory": "^1.0",
-    "sk8dvlpr/securepayload": "^2.7 || ^3.0"
+    "sk8dvlpr/securepayload": "^2.7 || ^3.0 || ^4.0"
   },
   "suggest": {
     "guzzlehttp/guzzle": "PSR-18 client implementation"
@@ -34,9 +34,14 @@
     {
       "type": "path",
       "url": "../..",
-      "options": { "symlink": true }
+      "options": { "symlink": true, "versions": { "sk8dvlpr/securepayload": "4.0.0" } }
     }
   ],
+  "config": {
+    "platform": {
+      "php": "8.3.0"
+    }
+  },
   "minimum-stability": "dev",
   "prefer-stable": true
 }

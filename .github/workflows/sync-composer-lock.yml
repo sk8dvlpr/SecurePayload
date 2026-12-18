@@ -16,12 +16,14 @@ jobs:
     # Hindari loop tak terbatas saat bot push commit lock.
     if: github.actor != 'github-actions[bot]'
     steps:
-      - uses: actions/checkout@v4
+      # action-pinned: https://github.com/actions/checkout (tag v4)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        # action-pinned: https://github.com/shivammathur/setup-php (tag v2, annotated -> dereferenced sha)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: sodium, curl, json, mbstring
           coverage: none
 

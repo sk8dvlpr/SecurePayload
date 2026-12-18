@@ -16,8 +16,8 @@ ROOT = _HERE.parent.parent if (_HERE.name == "tools" and _HERE.parent.name == "g
 GUIDE = ROOT / "guide"
 DIST = GUIDE / "dist"
 ASSETS_SRC = GUIDE / "assets"
-VERSION = "3.2.0"
-PROTOCOL = "4"
+VERSION = "4.0.0"
+PROTOCOL = "5"
 SITE_BASE = "https://sk8dvlpr.github.io/securepayload/"
 GITHUB = "https://github.com/sk8dvlpr/SecurePayload"
 ISSUES = f"{GITHUB}/issues/new"
@@ -144,8 +144,8 @@ DESCS: Dict[str, Dict[str, str]] = {
         "en": "Interactive wizard to pick hmac/aead/both mode and signing algorithm.",
     },
     "installation": {
-        "id": "Persyaratan PHP 8.0+, ext-sodium untuk AEAD, dan cara memasang lewat Composer.",
-        "en": "PHP 8.0+ requirements, ext-sodium for AEAD, and Composer install steps.",
+        "id": "Persyaratan PHP ^8.3 (runtime wajib terpatch ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1), ext-sodium untuk AEAD, dan cara memasang lewat Composer.",
+        "en": "PHP ^8.3 requirements (patched runtime ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1), ext-sodium for AEAD, and Composer install steps.",
     },
     "quickstart": {
         "id": "Lima langkah agar request both-mode berhasil dalam sekitar 10 menit.",
@@ -172,8 +172,8 @@ DESCS: Dict[str, Dict[str, str]] = {
         "en": "Glossary: nonce, replay store, KMS, canonical request, and more.",
     },
     "versions": {
-        "id": "Library v3.2.0, protocol default 4, dan catatan upgrade.",
-        "en": "Library v3.2.0, protocol default 4, and upgrade notes.",
+        "id": f"Library v{VERSION}, protocol default {PROTOCOL}, legacy v4/v3, dan catatan upgrade.",
+        "en": f"Library v{VERSION}, default protocol {PROTOCOL}, legacy v4/v3, and upgrade notes.",
     },
     "security": {
         "id": "Cara melaporkan masalah keamanan. Belum ada audit pihak ketiga.",
@@ -275,8 +275,8 @@ GLOSSARY = {
         "en": "A traffic splitter across several servers.",
     },
     "protocol-version": {
-        "id": "“Bahasa” wire yang harus sama di kedua sisi (default 4).",
-        "en": "The wire “language” both sides must share (default 4).",
+        "id": f"“Bahasa” wire yang harus sama di kedua sisi (default {PROTOCOL}; v4 legacy via allowLegacyV4, v3 eksplisit).",
+        "en": f"The wire “language” both sides must share (default {PROTOCOL}; legacy v4 via allowLegacyV4, v3 explicit).",
     },
     "canonical-request": {
         "id": "Bentuk baku method/path/query agar tanda tangan cocok.",
@@ -379,7 +379,7 @@ def body_index(lang: str) -> str:
 {h2("status", "Status")}
 <ul>
   <li>Library <strong>v{VERSION}</strong> · protokol default <strong>{PROTOCOL}</strong></li>
-  <li>PHP CI-tested <strong>8.0–8.5</strong> · lisensi <strong>MIT</strong></li>
+  <li>PHP CI-tested <strong>8.3–8.6</strong> + nightly · lisensi <strong>MIT</strong></li>
   <li>Belum ada audit keamanan pihak ketiga</li>
   <li><a href="{GITHUB}">GitHub</a> · Packagist <code>sk8dvlpr/securepayload</code></li>
 </ul>
@@ -410,7 +410,7 @@ def body_index(lang: str) -> str:
 {h2("status", "Status")}
 <ul>
   <li>Library <strong>v{VERSION}</strong> · default protocol <strong>{PROTOCOL}</strong></li>
-  <li>PHP CI-tested <strong>8.0–8.5</strong> · <strong>MIT</strong> license</li>
+  <li>PHP CI-tested <strong>8.3–8.6</strong> + nightly · <strong>MIT</strong> license</li>
   <li>No third-party security audit yet</li>
   <li><a href="{GITHUB}">GitHub</a> · Packagist <code>sk8dvlpr/securepayload</code></li>
 </ul>
@@ -558,7 +558,8 @@ def body_installation(lang: str) -> str:
 <p>Anda akan memasang library dan mengecek ekstensi yang dibutuhkan.</p>
 {h2("butuh", "Kebutuhan")}
 <ul>
-  <li>PHP <strong>≥ 8.0</strong> (CI menguji 8.0–8.5)</li>
+  <li>PHP <strong>≥ 8.3</strong> (CI menguji 8.3–8.6 + nightly)</li>
+  <li>Runtime wajib terpatch <strong>≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1</strong></li>
   <li><code>ext-json</code>, <code>ext-hash</code></li>
   <li><code>ext-sodium</code> wajib untuk mode <code>aead</code>/<code>both</code> dan Ed25519</li>
   <li>Opsional: <code>ext-curl</code>, PSR-18, PSR-16, SDK KMS cloud</li>
@@ -575,7 +576,8 @@ def body_installation(lang: str) -> str:
 <p>You will install the library and check required extensions.</p>
 {h2("needs", "Requirements")}
 <ul>
-  <li>PHP <strong>≥ 8.0</strong> (CI tests 8.0–8.5)</li>
+  <li>PHP <strong>≥ 8.3</strong> (CI tests 8.3–8.6 + nightly)</li>
+  <li>Patched runtime required <strong>≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1</strong></li>
   <li><code>ext-json</code>, <code>ext-hash</code></li>
   <li><code>ext-sodium</code> required for <code>aead</code>/<code>both</code> and Ed25519</li>
   <li>Optional: <code>ext-curl</code>, PSR-18, PSR-16, cloud KMS SDKs</li>
@@ -699,7 +701,7 @@ def body_keys(lang: str) -> str:
 def body_warnings(lang: str) -> str:
     if lang == "id":
         dos = [
-            ("⛔", "Samakan versi protokol di klien & server (default 4)."),
+            ("⛔", f"Samakan versi protokol di klien & server (default {PROTOCOL}; v4 legacy via allowLegacyV4)."),
             ("⛔", "Server wajib memakai method/path/query dari request sendiri."),
             ("⛔", "Multi-server: <code>replayStore</code> terpusat + <code>requireReplayStore</code>."),
             ("⛔", "HTTPS di produksi."),
@@ -739,7 +741,7 @@ def body_warnings(lang: str) -> str:
 <p><a href="troubleshooting.html">Selanjutnya: Troubleshooting →</a></p>
 """
     dos = [
-        ("⛔", "Keep protocol version identical on client & server (default 4)."),
+        ("⛔", f"Keep protocol version identical on client & server (default {PROTOCOL}; legacy v4 via allowLegacyV4)."),
         ("⛔", "Server must use its own method/path/query."),
         ("⛔", "Multi-server: shared <code>replayStore</code> + <code>requireReplayStore</code>."),
         ("⛔", "HTTPS in production."),
@@ -811,7 +813,7 @@ def body_troubleshooting(lang: str) -> str:
 <details class="acc"><summary>Response selalu HMAC?</summary><div class="acc-body"><p>Tidak. Response mengikuti <code>signAlg</code> (HMAC, Ed25519 server, atau hybrid).</p></div></details>
 <details class="acc"><summary>Default replayTtl / clockSkew?</summary><div class="acc-body"><p>120 dan 60 detik.</p></div></details>
 <details class="acc"><summary>X-Canonical-Request untuk verify?</summary><div class="acc-body"><p>Tidak. Hanya debug.</p></div></details>
-<details class="acc"><summary>Upgrade v3 → v4?</summary><div class="acc-body"><p>Samakan <code>version</code> di kedua sisi; lihat CHANGELOG untuk wire multipart.</p></div></details>
+<details class="acc"><summary>Upgrade v3/v4 → v5?</summary><div class="acc-body"><p>Samakan <code>version</code> di kedua sisi. Default kini <code>'5'</code>; server v5 dapat menerima v4 sementara via <code>allowLegacyV4</code>, dan v3 tetap eksplisit. Lihat CHANGELOG.</p></div></details>
 <details class="acc"><summary>Debug aman?</summary><div class="acc-body"><p>CLI <code>debug:verify</code> dan <code>test:roundtrip</code> — jangan cetak secret.</p></div></details>
 <details class="acc"><summary>Hybrid tanpa pqSigner?</summary><div class="acc-body"><p>Gagal. Sediakan implementasi dari aplikasi.</p></div></details>
 <details class="acc"><summary>File kecil vs stream?</summary><div class="acc-body"><p>In-memory ≈ ≤10MB; streaming untuk file besar.</p></div></details>
@@ -828,7 +830,7 @@ def body_troubleshooting(lang: str) -> str:
 <details class="acc"><summary>Is response always HMAC?</summary><div class="acc-body"><p>No. Response follows <code>signAlg</code> (HMAC, server Ed25519, or hybrid).</p></div></details>
 <details class="acc"><summary>Default replayTtl / clockSkew?</summary><div class="acc-body"><p>120 and 60 seconds.</p></div></details>
 <details class="acc"><summary>Use X-Canonical-Request to verify?</summary><div class="acc-body"><p>No. Debug only.</p></div></details>
-<details class="acc"><summary>Upgrade v3 → v4?</summary><div class="acc-body"><p>Match <code>version</code> on both sides; see CHANGELOG for multipart wire.</p></div></details>
+<details class="acc"><summary>Upgrade v3/v4 → v5?</summary><div class="acc-body"><p>Match <code>version</code> on both sides. Default is now <code>'5'</code>; a v5 server can accept v4 temporarily via <code>allowLegacyV4</code>, and v3 remains explicit. See CHANGELOG.</p></div></details>
 <details class="acc"><summary>Safe debugging?</summary><div class="acc-body"><p>CLI <code>debug:verify</code> and <code>test:roundtrip</code> — never print secrets.</p></div></details>
 <details class="acc"><summary>Hybrid without pqSigner?</summary><div class="acc-body"><p>It fails closed. Provide an app implementation.</p></div></details>
 <details class="acc"><summary>Small file vs stream?</summary><div class="acc-body"><p>In-memory ≈ ≤10MB; streaming for large files.</p></div></details>
@@ -867,8 +869,8 @@ FEATURE_SPECS: List[Tuple[str, Dict[str, str], Dict[str, str], str]] = [
         "en": "RAM ≈ one chunk. Failure deletes partial plaintext.",
     }, "buildFileStream / verifyFileStream"),
     ("file-multipart", {
-        "id": "Manifest aman + ciphertext dalam satu request multipart (wire v4).",
-        "en": "Secure manifest + ciphertext in one multipart request (wire v4).",
+        "id": f"Manifest aman + ciphertext dalam satu request multipart (default wire v{PROTOCOL}; v4 legacy).",
+        "en": f"Secure manifest + ciphertext in one multipart request (default wire v{PROTOCOL}; v4 legacy).",
     }, {
         "id": "Header X-SP-Multipart menandai aliran.",
         "en": "X-SP-Multipart marks the flow.",
@@ -923,8 +925,8 @@ FEATURE_SPECS: List[Tuple[str, Dict[str, str], Dict[str, str], str]] = [
         "en": "Rfc9421Bridge in src/Interop.",
     }, "Interop\\\\Rfc9421Bridge"),
     ("sdk-node-go", {
-        "id": "SDK Node.js & Go mengikuti wire protocol (default 4).",
-        "en": "Node.js & Go SDKs follow the wire protocol (default 4).",
+        "id": f"SDK Node.js & Go mengikuti wire protocol (default {PROTOCOL}).",
+        "en": f"Node.js & Go SDKs follow the wire protocol (default {PROTOCOL}).",
     }, {
         "id": "Samakan version di semua runtime.",
         "en": "Keep version aligned across runtimes.",
@@ -1033,14 +1035,14 @@ def body_framework(slug: str, lang: str) -> str:
     if lang == "id":
         return f"""
 <p>{escape(note)}</p>
-{callout("warn", "Raw body", "Baca body mentah sebelum framework mem-parse JSON bila tanda tangan mencakup body.")}
+{callout("warn", "Raw body & raw path", "Baca body mentah sebelum framework mem-parse JSON bila tanda tangan mencakup body. Teruskan path request mentah (belum di-decode/dinormalisasi) ke verify(); hindari double-decode.")}
 {code_block("php" if slug not in ("node", "go") else ("js" if slug == "node" else "go"),
             "// TEST only — see examples/ and packages/\\n// Pass server method/path/query into verify()", "Salin")}
 <p><a href="../warnings.html">Peringatan produksi →</a></p>
 """
     return f"""
 <p>{escape(note)}</p>
-{callout("warn", "Raw body", "Read the raw body before the framework parses JSON if the signature covers the body.")}
+{callout("warn", "Raw body & raw path", "Read the raw body before the framework parses JSON if the signature covers the body. Pass the raw request path (not already decoded/normalized) into verify(); avoid double-decoding.")}
 {code_block("php" if slug not in ("node", "go") else ("js" if slug == "node" else "go"),
             "// TEST only — see examples/ and packages/\\n// Pass server method/path/query into verify()", "Copy")}
 <p><a href="../warnings.html">Production warnings →</a></p>
@@ -1064,7 +1066,7 @@ def body_reference(slug: str, lang: str) -> str:
             ("X-Client-Id", "Client identity", "Required"),
             ("X-Key-Id", "Key version", "Required"),
             ("X-Timestamp", "Send time", "Freshness"),
-            ("X-Nonce", "One-time ticket", "Replay"),
+            ("X-Nonce", "One-time ticket; canonical 16-byte base64 (24 chars, ==)", "Replay"),
             ("X-Signature*", "Seal", "Integrity"),
             ("X-Canonical-Request", "Debug hint", "Do not trust"),
             ("X-AEAD-*", "Locked envelope", "aead/both"),
@@ -1121,18 +1123,34 @@ def body_versions(lang: str) -> str:
 <ul>
   <li>Library <strong>v{VERSION}</strong></li>
   <li>Protocol default <strong>{PROTOCOL}</strong> (<code>SecurePayload::DEFAULT_VERSION</code>)</li>
-  <li>PHP CI 8.0–8.5</li>
+  <li>PHP CI 8.3–8.6 + nightly</li>
 </ul>
-{callout("info", "Upgrade", "Samakan version di klien & server. Wire v4 menambah multipart file stream.")}
+<h3>Wire protocol v5</h3>
+<ul>
+  <li>AAD request mengikat versi, timestamp, <code>client</code>, <code>key</code>, method, path ternormalisasi, query kanonik, dan header <code>bindHeaders</code> terurut.</li>
+  <li>Nonce AEAD request memakai domain separation berawalan <code>v5</code>; AAD response memakai <code>resp-v5</code>.</li>
+  <li><code>normalizePath</code> v5 melakukan <code>rawurldecode</code>, resolve <code>.</code>/<code>..</code> (clamp root), dan collapse slash.</li>
+  <li>Header <code>X-Nonce</code>/<code>X-Resp-Nonce</code> wajib base64 standar kanonik tepat 16 byte (24 karakter, berakhiran <code>==</code>); whitespace, padding berubah, pad bits non-konik, atau panjang salah ditolak 400 sebelum replay/dekripsi. Legacy v4 via <code>allowLegacyV4</code> tetap divalidasi strict.</li>
+  <li>Middleware harus meneruskan path request mentah (belum di-decode/dinormalisasi) ke <code>verify()</code>; hindari double-decode.</li>
+</ul>
+{callout("info", "Upgrade", "Samakan <code>version</code> di klien & server. Default v5; request multipart tersedia di v4 legacy dan v5.")}
 <p>Lihat CHANGELOG di repositori untuk breaking changes.</p>
 """
     return f"""
 <ul>
   <li>Library <strong>v{VERSION}</strong></li>
   <li>Default protocol <strong>{PROTOCOL}</strong> (<code>SecurePayload::DEFAULT_VERSION</code>)</li>
-  <li>PHP CI 8.0–8.5</li>
+  <li>PHP CI 8.3–8.6 + nightly</li>
 </ul>
-{callout("info", "Upgrade", "Keep version aligned on client & server. Wire v4 adds multipart file streaming.")}
+<h3>Wire protocol v5</h3>
+<ul>
+  <li>Request AAD binds version, timestamp, <code>client</code>, <code>key</code>, method, normalized path, canonical query, and sorted <code>bindHeaders</code>.</li>
+  <li>Request AEAD nonce is domain-separated with a <code>v5</code> prefix; response AAD uses <code>resp-v5</code>.</li>
+  <li><code>normalizePath</code> v5 performs <code>rawurldecode</code>, resolves <code>.</code>/<code>..</code> (clamped at root), and collapses slashes.</li>
+  <li><code>X-Nonce</code>/<code>X-Resp-Nonce</code> headers must be canonical standard base64 of exactly 16 bytes (24 chars ending <code>==</code>); whitespace, altered padding, non-canonical pad bits, or wrong length is rejected 400 before replay/decrypt. Legacy v4 via <code>allowLegacyV4</code> receives the same strict validation.</li>
+  <li>Middleware must pass the raw request path (not already decoded/normalized) into <code>verify()</code>; avoid double-decoding.</li>
+</ul>
+{callout("info", "Upgrade", "Keep <code>version</code> aligned on client & server. Default is v5; multipart requests work on legacy v4 and v5.")}
 <p>See the repository CHANGELOG for breaking changes.</p>
 """
 

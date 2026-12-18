@@ -12,10 +12,15 @@ final class Messages
     /**
      * Buat Pesan Kanonik untuk HMAC.
      * Struktur string yang akan ditandatangani. Harus konsisten di Client & Server.
+     *
+     * Sejak protokol v5, `$payloadEncoding` (nilai header X-Payload-Encoding bila
+     * ada) diikat sebagai baris `enc=<nilai>` agar tamper header encoding
+     * menggagalkan verifikasi. Bila kosong, output byte-identik dengan format
+     * lama (fixtures/conformance dan legacy v3/v4 tidak berubah).
      */
-    public static function hmacMessage(string $ver, string $clientId, string $keyId, string $ts, string $nonceB64, string $method, string $path, string $qStr, string $bodyDigestB64): string
+    public static function hmacMessage(string $ver, string $clientId, string $keyId, string $ts, string $nonceB64, string $method, string $path, string $qStr, string $bodyDigestB64, string $payloadEncoding = ''): string
     {
-        return implode("\n", [
+        $lines = [
             'v' . $ver,
             'client=' . $clientId,
             'key=' . $keyId,
@@ -25,8 +30,12 @@ final class Messages
             'p=' . $path,
             'q=' . $qStr,
             'bd=sha256:' . $bodyDigestB64,
-            '', // Trailing newline
-        ]);
+        ];
+        if ($payloadEncoding !== '') {
+            $lines[] = 'enc=' . $payloadEncoding;
+        }
+        $lines[] = ''; // Trailing newline
+        return implode("\n", $lines);
     }
 
     /**

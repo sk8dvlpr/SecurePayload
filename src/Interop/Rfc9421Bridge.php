@@ -82,7 +82,7 @@ final class Rfc9421Bridge
      *
      * @param array<string,string> $httpHeaders
      * @param array<string,mixed>|string $query
-     * @return array{ok:bool,status?:int,error?:string,debug?:array<string,mixed>,mode?:string,bodyPlain?:string,json?:mixed}
+     * @return array{ok:bool,status?:int,error?:string,debug?:array<string,mixed>,mode?:string,bodyPlain?:string|null,json?:mixed}
      */
     public static function verifyMapped(
         SecurePayload $server,

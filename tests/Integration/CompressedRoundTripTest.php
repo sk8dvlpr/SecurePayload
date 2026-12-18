@@ -14,7 +14,8 @@ use SecurePayload\SecurePayload;
  *  - header X-Payload-Encoding eksplisit ('gzip'/'br', atau 'identity' untuk body kecil),
  *  - REGRESI: client compress:false kompatibel dua arah dengan server tanpa fitur ini
  *    (wire tidak berubah, header encoding TIDAK dikirim),
- *  - header X-Payload-Encoding dipalsukan ('zstd') → ok:false status 400 (fail-closed).
+ *  - header X-Payload-Encoding terautentikasi otomatis pada v5 (AAD AEAD / pesan
+ *    tanda tangan): tamper, penghapusan, atau injeksi header → ok:false status 401.
  */
 final class CompressedRoundTripTest extends TestCase
 {
@@ -153,13 +154,13 @@ final class CompressedRoundTripTest extends TestCase
     }
 
     /**
-     * Header encoding dipalsukan (tidak terikat signature/AAD by default):
-     * integritas tetap lolos karena byte asli, namun nilai 'zstd' tak dikenal
-     * HARUS menolak fail-closed dengan status 400.
+     * Header encoding dipalsukan pada v5: header terautentikasi otomatis
+     * (AAD AEAD / pesan tanda tangan), sehingga injeksi 'zstd' oleh attacker
+     * gagal autentikasi → 401 (bukan 400), fail-closed.
      *
      * @dataProvider modes
      */
-    public function testHeaderEncodingAsingDipalsukanDitolak400(string $mode): void
+    public function testHeaderEncodingAsingDipalsukanDitolak401(string $mode): void
     {
         $this->skipIfNoSodium($mode);
 
@@ -171,6 +172,131 @@ final class CompressedRoundTripTest extends TestCase
 
         $res = $server->verify($headers, $body, 'POST', '/v1/x', []);
         $this->assertFalse($res['ok'], "Mode $mode: encoding palsu harus ditolak.");
-        $this->assertSame(400, $res['status']);
+        $this->assertSame(401, $res['status']);
+    }
+
+    /**
+     * Tamper X-Payload-Encoding pada request sah ber-kompresi v5: ganti nilai,
+     * hapus header, dan injeksi header pada request uncompressed semua ditolak
+     * 401 karena header ikut terautentikasi (AAD untuk aead/both, pesan
+     * tanda tangan untuk hmac/both).
+     *
+     * @dataProvider modes
+     */
+    public function testTamperHeaderEncodingDitolak401(string $mode): void
+    {
+        $this->skipIfNoSodium($mode);
+
+        $client = $this->client($mode, true);
+        $server = $this->server($mode);
+        $payload = $this->bigPayload();
+        $url = 'https://api/v1/data';
+
+        // 1. Ganti gzip/br → identity (body tetap terkompresi).
+        [$headers, $body] = $client->buildHeadersAndBody($url, 'POST', $payload);
+        $this->assertContains($headers[SecurePayload::HX_PAYLOAD_ENCODING], ['gzip', 'br']);
+        $mutated = $headers;
+        $mutated[SecurePayload::HX_PAYLOAD_ENCODING] = 'identity';
+        $res = $server->verify($mutated, $body, 'POST', '/v1/data', []);
+        $this->assertFalse($res['ok'], "Mode $mode: ganti encoding harus ditolak.");
+        $this->assertSame(401, $res['status']);
+
+        // 2. Hapus header encoding.
+        [$headers, $body] = $client->buildHeadersAndBody($url, 'POST', $payload);
+        $mutated = $headers;
+        unset($mutated[SecurePayload::HX_PAYLOAD_ENCODING]);
+        $res = $server->verify($mutated, $body, 'POST', '/v1/data', []);
+        $this->assertFalse($res['ok'], "Mode $mode: hapus header encoding harus ditolak.");
+        $this->assertSame(401, $res['status']);
+
+        // 3. Request uncompressed sah + injeksi header encoding oleh attacker.
+        $compressedOff = $this->client($mode, false);
+        [$headers, $body] = $compressedOff->buildHeadersAndBody($url, 'POST', $payload);
+        $this->assertArrayNotHasKey(SecurePayload::HX_PAYLOAD_ENCODING, $headers);
+        $mutated = $headers;
+        $mutated[SecurePayload::HX_PAYLOAD_ENCODING] = 'gzip';
+        $res = $server->verify($mutated, $body, 'POST', '/v1/data', []);
+        $this->assertFalse($res['ok'], "Mode $mode: injeksi header encoding harus ditolak.");
+        $this->assertSame(401, $res['status']);
+    }
+
+    /**
+     * Replay commit setelah autentikasi, sebelum dekompresi/schema (TEMUAN 6):
+     * request v5 terautentikasi yang gagal payloadSchema (422) tetap membakar
+     * nonce, sehingga pengulangan identik ditolak 401 replay sebelum schema.
+     *
+     * @dataProvider modes
+     */
+    public function testReplayNonceTerbakarSaatGagalSchema422(string $mode): void
+    {
+        $this->skipIfNoSodium($mode);
+
+        $seen = [];
+        $store = static function (string $key, int $ttl) use (&$seen): bool {
+            if (isset($seen[$key])) {
+                return false;
+            }
+            $seen[$key] = true;
+            return true;
+        };
+
+        $client = $this->client($mode, false);
+        $server = new SecurePayload([
+            'mode' => $mode,
+            'payloadSchema' => [
+                'type' => 'object',
+                'required' => ['wajib'],
+                'properties' => ['wajib' => ['type' => 'string']],
+            ],
+            'replayStore' => $store,
+            'keyLoader' => fn($c, $k) => ['hmacSecret' => self::HMAC_32, 'aeadKeyB64' => $this->aeadKeyB64()],
+        ]);
+
+        [$headers, $body] = $client->buildHeadersAndBody('https://api/v1/x', 'POST', ['n' => 1]);
+
+        $first = $server->verify($headers, $body, 'POST', '/v1/x', []);
+        $this->assertFalse($first['ok']);
+        $this->assertSame(422, $first['status'], "Mode $mode: schema invalid harus 422.");
+        $this->assertCount(1, $seen, "Mode $mode: nonce harus sudah di-commit saat auth sukses.");
+
+        $second = $server->verify($headers, $body, 'POST', '/v1/x', []);
+        $this->assertFalse($second['ok']);
+        $this->assertSame(401, $second['status'], "Mode $mode: replay harus ditolak 401 replay, bukan 422.");
+        $this->assertStringContainsString('Replay detected', (string) ($second['error'] ?? ''));
+        $this->assertCount(1, $seen, "Mode $mode: checkReplay tidak boleh menambah entry kedua.");
+    }
+
+    /**
+     * Auth gagal (digest/signature/tag AEAD rusak) TIDAK boleh memanggil
+     * replayStore (auth-then-commit).
+     *
+     * @dataProvider modes
+     */
+    public function testAuthGagalTidakMemanggilReplayStore(string $mode): void
+    {
+        $this->skipIfNoSodium($mode);
+
+        $calls = 0;
+        $store = static function (string $key, int $ttl) use (&$calls): bool {
+            $calls++;
+            return true;
+        };
+
+        $client = $this->client($mode, false);
+        $server = new SecurePayload([
+            'mode' => $mode,
+            'replayStore' => $store,
+            'keyLoader' => fn($c, $k) => ['hmacSecret' => self::HMAC_32, 'aeadKeyB64' => $this->aeadKeyB64()],
+        ]);
+
+        [$headers, $body] = $client->buildHeadersAndBody('https://api/v1/x', 'POST', ['n' => 1]);
+        // Rusak body (ciphertext pada aead/both, plaintext pada hmac) → auth gagal.
+        $body = substr($body, 0, -2) . 'xx';
+        $headers[SecurePayload::HX_BODY_DIGEST] = 'sha256=' . base64_encode(str_repeat("\x00", 32));
+        $headers[SecurePayload::HX_SIGNATURE] = base64_encode(str_repeat("\x00", 32));
+
+        $res = $server->verify($headers, $body, 'POST', '/v1/x', []);
+        $this->assertFalse($res['ok']);
+        $this->assertSame(0, $calls, "Mode $mode: auth gagal tidak boleh memanggil replayStore.");
     }
 }

@@ -228,6 +228,59 @@ final class ArchiveDecryptRoundTripTest extends TestCase
         }
     }
 
+    public function testLegacyV4ArchiveDecryptsUsingHeaderVersion(): void
+    {
+        $hmac = 'legacy-v4-hmac-secret-must-be-32bytes!!';
+        $aead = base64_encode(str_repeat("\x06", 32));
+        $this->insertKeyRow(self::KID_V1, $hmac, $aead);
+
+        $clock = fn (): int => $this->fixedNow;
+        $provider = new DbKeyProvider($this->pdo, [
+            'useKeyLifecycle' => true,
+            'clock' => $clock,
+        ]);
+        $seen = [];
+        $server = new SecurePayload([
+            'mode' => 'both',
+            'deriveKeys' => true,
+            'allowLegacyV4' => true,
+            'keyLoader' => fn (string $cid, string $kid): array => $provider->load($cid, $kid),
+            'replayStore' => static function (string $key, int $ttl) use (&$seen): bool {
+                if (isset($seen[$key])) {
+                    return false;
+                }
+                $seen[$key] = true;
+                return true;
+            },
+            'clock' => $clock,
+        ]);
+        $client = new SecurePayload([
+            'mode' => 'both',
+            'version' => '4',
+            'deriveKeys' => true,
+            'clientId' => self::CID,
+            'keyId' => self::KID_V1,
+            'hmacSecretRaw' => $hmac,
+            'aeadKeyB64' => $aead,
+            'clock' => $clock,
+        ]);
+
+        $archive = $this->sendAndArchive(
+            $server,
+            $client,
+            'https://api.test/v1/pay?a=1',
+            'POST',
+            '/v1/pay',
+            ['a' => '1']
+        );
+        $this->assertSame('4', $archive['headers'][SecurePayload::HX_SIG_VER]);
+
+        // Manager memakai versi default ('5') + deriveKeys=true; dekripsi arsip v4
+        // harus mengikuti versi header arsip ('4') agar subkey/nonce/AAD cocok.
+        $plain = $this->newManager()->decryptArchivedLog($archive);
+        $this->assertSame(self::PAYLOAD, json_decode($plain, true));
+    }
+
     public function testDeletedRecordedKey_ArchiveDecryptRejected(): void
     {
         $hmac = 'deleted-hmac-secret-must-be-32bytes!!';

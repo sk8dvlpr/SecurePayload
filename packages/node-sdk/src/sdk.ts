@@ -14,6 +14,7 @@ import {
   buildRequestAeadAad,
   buildResponseAeadAad,
   canonicalQuery,
+  decodeNonceStrict,
   timingSafeEqualBuf,
   timingSafeEqualString,
   deriveSubkey,
@@ -33,6 +34,24 @@ const SERVER_ERROR = 500;
 
 function jsonEncode(v: unknown): string {
   return JSON.stringify(v);
+}
+
+/**
+ * Replay store in-memory default (single-process). Nonce diingat selama TTL;
+ * untuk produksi multi-proses injeksi `replayStore` bersama (Redis/Memcached).
+ */
+function createMemoryReplayStore(): (cacheKey: string, ttl: number) => boolean {
+  const seen = new Map<string, number>();
+  return (cacheKey: string, ttl: number): boolean => {
+    const now = Math.floor(Date.now() / 1000);
+    for (const [k, exp] of seen) {
+      if (now >= exp) seen.delete(k);
+    }
+    const exp = seen.get(cacheKey);
+    if (exp !== undefined && now < exp) return false;
+    seen.set(cacheKey, now + ttl);
+    return true;
+  };
 }
 
 function parseQueryInput(q: string | Record<string, unknown>): Record<string, unknown> {
@@ -58,20 +77,21 @@ function collectBoundHeaders(all: Record<string, string>, bindHeaders: string[])
 }
 
 export class SecurePayloadNode {
-  static readonly DEFAULT_VERSION = '4';
+  static readonly DEFAULT_VERSION = '5';
 
   private readonly mode: 'hmac' | 'aead' | 'both';
   private readonly signAlg: 'hmac' | 'ed25519';
   private readonly version: string;
   private readonly deriveKeys: boolean;
   private readonly bindHeaders: string[];
+  private readonly allowLegacyV4: boolean;
   private readonly replayTtl: number;
   private readonly clockSkew: number;
   private readonly clock: () => number;
   private readonly nonceGenerator: () => string;
   private readonly respNonceGenerator: () => string;
   private readonly keyLoader: SecurePayloadNodeOptions['keyLoader'];
-  private readonly replayStore: SecurePayloadNodeOptions['replayStore'];
+  private readonly replayStore: (cacheKey: string, ttl: number) => boolean;
   private readonly opts: SecurePayloadNodeOptions;
 
   constructor(opts: SecurePayloadNodeOptions = {}) {
@@ -81,13 +101,14 @@ export class SecurePayloadNode {
     this.version = opts.version ?? SecurePayloadNode.DEFAULT_VERSION;
     this.deriveKeys = Boolean(opts.deriveKeys);
     this.bindHeaders = opts.bindHeaders ?? [];
+    this.allowLegacyV4 = Boolean(opts.allowLegacyV4);
     this.replayTtl = opts.replayTtl ?? 120;
     this.clockSkew = opts.clockSkew ?? 60;
     this.clock = opts.clock ?? (() => Math.floor(Date.now() / 1000));
     this.nonceGenerator = opts.nonceGenerator ?? (() => randomBytes(16).toString('base64'));
     this.respNonceGenerator = opts.respNonceGenerator ?? (() => randomBytes(16).toString('base64'));
     this.keyLoader = opts.keyLoader ?? null;
-    this.replayStore = opts.replayStore ?? null;
+    this.replayStore = opts.replayStore ?? createMemoryReplayStore();
   }
 
   async buildHeadersAndBody(url: string, method: string, payload: Record<string, unknown>, extraHeaders: Record<string, string> = {}): Promise<[Record<string, string>, string]> {
@@ -97,11 +118,15 @@ export class SecurePayloadNode {
 
     const parsed = new URL(url);
     const m = method.toUpperCase();
-    const path = normalizePath(parsed.pathname || '/');
+    const rawPath = parsed.pathname || '/';
+    const path = normalizePath(rawPath, this.version);
     const qObj = Object.fromEntries(parsed.searchParams.entries());
     const qStr = canonicalQuery(qObj);
     const ts = String(this.clock());
-    const nonceB64 = this.nonceGenerator();
+    const nonceRaw = this.nonceGenerator();
+    const nonceSeed = decodeNonceStrict(nonceRaw);
+    if (!nonceSeed) throw new SecurePayloadError(BAD_REQUEST, 'Format nonce tidak valid (harus base64 16 byte)');
+    const nonceB64 = nonceSeed.toString('base64');
 
     const headers: Record<string, string> = {
       ...extraHeaders,
@@ -118,8 +143,8 @@ export class SecurePayloadNode {
       const plain = jsonEncode(payload);
       const rawKey = safeB64Decode(this.opts.aeadKeyB64 ?? '') ?? (() => { throw new SecurePayloadError(BAD_REQUEST, 'AEAD key tidak valid'); })();
       const key = deriveSubkey(rawKey, KDF_PURPOSE_AEAD_REQ, this.version, this.deriveKeys);
-      const nonce = aeadNonceFrom(nonceB64, m, path, qStr);
-      const aad = buildRequestAeadAad(this.version, ts, bound);
+      const nonce = aeadNonceFrom(nonceB64, m, rawPath, qStr, this.version);
+      const aad = buildRequestAeadAad(this.version, ts, bound, clientId, keyId, m, path, qStr);
       const aead = new XChaCha20Poly1305(new Uint8Array(key));
       const ct = aead.seal(new Uint8Array(nonce), Buffer.from(plain, 'utf8'), Buffer.from(aad, 'utf8'));
       headers['X-AEAD-Algorithm'] = AEAD_ALG;
@@ -164,13 +189,19 @@ export class SecurePayloadNode {
     const tsStr = H['X-TIMESTAMP'] ?? '';
     const nonceB64 = H['X-NONCE'] ?? '';
     if (!ver || !cid || !kid || !tsStr || !nonceB64) throw new SecurePayloadError(BAD_REQUEST, 'Header keamanan tidak lengkap');
-    if (ver !== this.version) throw new SecurePayloadError(BAD_REQUEST, 'Versi protokol tidak didukung');
+    const nonceSeed = decodeNonceStrict(nonceB64);
+    if (!nonceSeed) throw new SecurePayloadError(BAD_REQUEST, 'Format nonce tidak valid (harus base64 16 byte)');
+    const nonceCanonical = nonceSeed.toString('base64');
+    if (ver !== this.version && !(ver === '4' && this.version === '5' && this.allowLegacyV4)) {
+      throw new SecurePayloadError(BAD_REQUEST, 'Versi protokol tidak didukung');
+    }
     if (!/^\d+$/.test(tsStr)) throw new SecurePayloadError(BAD_REQUEST, 'Format timestamp salah');
     const ts = Number(tsStr);
     const now = this.clock();
     if (ts > now + this.clockSkew || ts < now - (this.replayTtl + this.clockSkew)) throw new SecurePayloadError(UNAUTHORIZED, 'Timestamp di luar batas wajar (kadaluarsa atau jam salah)');
     const m = method.toUpperCase();
-    const p = normalizePath(path || '/');
+    const rawPath = path || '/';
+    const p = normalizePath(rawPath, ver);
     const qStr = canonicalQuery(parseQueryInput(query));
 
     const keys = this.resolveKeys(cid, kid);
@@ -180,18 +211,18 @@ export class SecurePayloadNode {
       const parsed = JSON.parse(rawBody) as { __aead_b64?: string };
       if (!parsed.__aead_b64) throw new SecurePayloadError(BAD_REQUEST, 'Payload AEAD tidak ditemukan');
       const keyRaw = safeB64Decode(keys.aeadKeyB64 ?? '') ?? (() => { throw new SecurePayloadError(SERVER_ERROR, 'Kunci AEAD server tidak valid/tersedia'); })();
-      const key = deriveSubkey(keyRaw, KDF_PURPOSE_AEAD_REQ, this.version, this.deriveKeys);
-      const nonce = aeadNonceFrom(nonceB64, m, p, qStr);
+      const key = deriveSubkey(keyRaw, KDF_PURPOSE_AEAD_REQ, ver, this.deriveKeys);
+      const nonce = aeadNonceFrom(nonceCanonical, m, rawPath, qStr, ver);
       const nonceHdr = safeB64Decode(H['X-AEAD-NONCE'] ?? '') ?? Buffer.alloc(0);
       if (!timingSafeEqualBuf(Buffer.from(nonceHdr), Buffer.from(nonce))) throw new SecurePayloadError(UNAUTHORIZED, 'Nonce mismatch (Integritas request invalid)');
       const ct = safeB64Decode(parsed.__aead_b64) ?? (() => { throw new SecurePayloadError(BAD_REQUEST, 'Format base64 body rusak'); })();
-      const aad = buildRequestAeadAad(this.version, tsStr, collectBoundHeaders(headers, this.bindHeaders));
+      const aad = buildRequestAeadAad(ver, tsStr, collectBoundHeaders(headers, this.bindHeaders), cid, kid, m, p, qStr);
       const aead = new XChaCha20Poly1305(new Uint8Array(key));
       const plain = aead.open(new Uint8Array(nonce), new Uint8Array(ct), Buffer.from(aad, 'utf8'));
       if (!plain) throw new SecurePayloadError(UNAUTHORIZED, 'Gagal mendekripsi (Kunci salah atau data rusak)');
       bodyForSign = Buffer.from(plain).toString('utf8');
       if (this.mode === 'aead') {
-        this.commitReplay(cid, kid, nonceB64);
+        this.commitReplay(cid, kid, nonceCanonical);
         return { mode: 'AEAD', bodyPlain: bodyForSign, json: JSON.parse(bodyForSign) };
       }
       const dig = H['X-BODY-DIGEST'] ?? '';
@@ -209,17 +240,17 @@ export class SecurePayloadNode {
       if (!digVal) throw new SecurePayloadError(BAD_REQUEST, 'Format digest salah (harus sha256=...)');
       const calcDig = bodyDigestB64(bodyForSign);
       if (!timingSafeEqualString(digVal, calcDig)) throw new SecurePayloadError(UNPROCESSABLE, 'Integritas Body Digest HMAC gagal');
-      const msg = hmacMessage(this.version, cid, kid, tsStr, nonceB64, m, p, qStr, calcDig);
+      const msg = hmacMessage(ver, cid, kid, tsStr, nonceCanonical, m, p, qStr, calcDig);
       if (this.signAlg === 'ed25519') {
         const pub = safeB64Decode(keys.ed25519PublicKeyB64 ?? '') ?? (() => { throw new SecurePayloadError(SERVER_ERROR, 'Public key Ed25519 server tidak valid/tersedia'); })();
         const sig = safeB64Decode(sigIn) ?? (() => { throw new SecurePayloadError(BAD_REQUEST, 'Format signature Ed25519 rusak'); })();
         if (!nacl.sign.detached.verify(Buffer.from(msg, 'utf8'), new Uint8Array(sig), new Uint8Array(pub))) throw new SecurePayloadError(UNAUTHORIZED, 'Tanda Tangan (Ed25519) tidak valid');
       } else {
         if (!keys.hmacSecret || keys.hmacSecret.length < 32) throw new SecurePayloadError(SERVER_ERROR, 'Secret Key HMAC tidak ditemukan di server');
-        const signKey = deriveSubkey(Buffer.from(keys.hmacSecret, 'utf8'), KDF_PURPOSE_SIGN_REQ, this.version, this.deriveKeys);
+        const signKey = deriveSubkey(Buffer.from(keys.hmacSecret, 'utf8'), KDF_PURPOSE_SIGN_REQ, ver, this.deriveKeys);
         if (!timingSafeEqualString(signHmac(msg, signKey), sigIn)) throw new SecurePayloadError(UNAUTHORIZED, 'Tanda Tangan (Signature) tidak valid');
       }
-      this.commitReplay(cid, kid, nonceB64);
+      this.commitReplay(cid, kid, nonceCanonical);
       return { mode: this.mode === 'both' ? 'BOTH' : 'HMAC', bodyPlain: bodyForSign, json: JSON.parse(bodyForSign) };
     }
 
@@ -230,12 +261,19 @@ export class SecurePayloadNode {
     const H = normalizeHeaders(requestHeaders);
     const cid = H['X-CLIENT-ID'] ?? '';
     const kid = H['X-KEY-ID'] ?? '';
-    const reqNonceB64 = H['X-NONCE'] ?? '';
-    if (!reqNonceB64) throw new SecurePayloadError(BAD_REQUEST, 'Nonce request tidak ditemukan untuk binding response');
+    const reqNonceRaw = H['X-NONCE'] ?? '';
+    if (!reqNonceRaw) throw new SecurePayloadError(BAD_REQUEST, 'Nonce request tidak ditemukan untuk binding response');
+    const reqNonceSeed = decodeNonceStrict(reqNonceRaw);
+    if (!reqNonceSeed) throw new SecurePayloadError(BAD_REQUEST, 'Format nonce request tidak valid (harus base64 16 byte)');
+    const reqNonceB64 = reqNonceSeed.toString('base64');
     const keys = this.resolveKeys(cid, kid);
-    const ver = this.version;
+    const reqVer = H['X-SIGNATURE-VERSION'] ?? '';
+    const ver = reqVer === '4' && this.version === '5' && this.allowLegacyV4 ? '4' : this.version;
     const respTs = String(this.clock());
-    const respNonceB64 = this.respNonceGenerator();
+    const respNonceRaw = this.respNonceGenerator();
+    const respNonceSeed = decodeNonceStrict(respNonceRaw);
+    if (!respNonceSeed) throw new SecurePayloadError(BAD_REQUEST, 'Format nonce response tidak valid (harus base64 16 byte)');
+    const respNonceB64 = respNonceSeed.toString('base64');
     const headers: Record<string, string> = {
       'X-Resp-Timestamp': respTs,
       'X-Resp-Nonce': respNonceB64,
@@ -246,7 +284,7 @@ export class SecurePayloadNode {
     let bodyOut = plain;
     if (this.mode === 'aead' || this.mode === 'both') {
       const raw = safeB64Decode(keys.aeadKeyB64 ?? '') ?? (() => { throw new SecurePayloadError(SERVER_ERROR, 'Kunci AEAD response tidak valid/tersedia'); })();
-      const key = deriveSubkey(raw, KDF_PURPOSE_AEAD_RESP, this.version, this.deriveKeys);
+      const key = deriveSubkey(raw, KDF_PURPOSE_AEAD_RESP, ver, this.deriveKeys);
       const nonce = respAeadNonceFrom(respNonceB64, reqNonceB64);
       const aad = buildResponseAeadAad(ver, reqNonceB64, respTs);
       const aead = new XChaCha20Poly1305(new Uint8Array(key));
@@ -265,7 +303,7 @@ export class SecurePayloadNode {
         headers['X-Resp-Signature'] = Buffer.from(nacl.sign.detached(Buffer.from(msg, 'utf8'), new Uint8Array(sk))).toString('base64');
       } else {
         if (!keys.hmacSecret || keys.hmacSecret.length < 32) throw new SecurePayloadError(SERVER_ERROR, 'Secret Key HMAC response tidak tersedia di server');
-        const signKey = deriveSubkey(Buffer.from(keys.hmacSecret, 'utf8'), KDF_PURPOSE_SIGN_RESP, this.version, this.deriveKeys);
+        const signKey = deriveSubkey(Buffer.from(keys.hmacSecret, 'utf8'), KDF_PURPOSE_SIGN_RESP, ver, this.deriveKeys);
         headers['X-Resp-Signature-Algorithm'] = HMAC_ALG;
         headers['X-Resp-Signature'] = signHmac(msg, signKey);
       }
@@ -288,10 +326,16 @@ export class SecurePayloadNode {
   verifyResponseOrThrow(headers: Record<string, string>, rawBody: string, reqNonceB64: string): { mode: string; bodyPlain: string | null; json: unknown } {
     const H = normalizeHeaders(headers);
     if (!reqNonceB64) throw new SecurePayloadError(BAD_REQUEST, 'Nonce request asal wajib diisi untuk verifikasi response');
+    const reqNonceSeed = decodeNonceStrict(reqNonceB64);
+    if (!reqNonceSeed) throw new SecurePayloadError(BAD_REQUEST, 'Format nonce request tidak valid (harus base64 16 byte)');
+    const reqNonce = reqNonceSeed.toString('base64');
     const ver = H['X-RESP-SIGNATURE-VERSION'] ?? '';
     const respTs = H['X-RESP-TIMESTAMP'] ?? '';
     const respNonceB64 = H['X-RESP-NONCE'] ?? '';
     if (!ver || !respTs || !respNonceB64) throw new SecurePayloadError(BAD_REQUEST, 'Header response tidak lengkap');
+    const respNonceSeed = decodeNonceStrict(respNonceB64);
+    if (!respNonceSeed) throw new SecurePayloadError(BAD_REQUEST, 'Format nonce response tidak valid (harus base64 16 byte)');
+    const respNonce = respNonceSeed.toString('base64');
     if (ver !== this.version) throw new SecurePayloadError(BAD_REQUEST, 'Versi protokol response tidak didukung');
 
     const ts = Number(respTs);
@@ -305,12 +349,12 @@ export class SecurePayloadNode {
       const parsed = JSON.parse(rawBody) as { __aead_b64?: string };
       if (!parsed.__aead_b64) throw new SecurePayloadError(BAD_REQUEST, 'Payload AEAD response tidak ditemukan');
       const raw = safeB64Decode(this.opts.aeadKeyB64 ?? '') ?? (() => { throw new SecurePayloadError(BAD_REQUEST, 'Kunci AEAD client tidak valid/tersedia'); })();
-      const key = deriveSubkey(raw, KDF_PURPOSE_AEAD_RESP, this.version, this.deriveKeys);
-      const nonce = respAeadNonceFrom(respNonceB64, reqNonceB64);
+      const key = deriveSubkey(raw, KDF_PURPOSE_AEAD_RESP, ver, this.deriveKeys);
+      const nonce = respAeadNonceFrom(respNonce, reqNonce);
       const nonceHdr = safeB64Decode(H['X-RESP-AEAD-NONCE'] ?? '') ?? Buffer.alloc(0);
       if (!timingSafeEqualBuf(Buffer.from(nonceHdr), Buffer.from(nonce))) throw new SecurePayloadError(UNAUTHORIZED, 'Nonce response mismatch (integritas invalid)');
       const ct = safeB64Decode(parsed.__aead_b64) ?? (() => { throw new SecurePayloadError(BAD_REQUEST, 'Format base64 body response rusak'); })();
-      const aad = buildResponseAeadAad(ver, reqNonceB64, respTs);
+      const aad = buildResponseAeadAad(ver, reqNonce, respTs);
       const aead = new XChaCha20Poly1305(new Uint8Array(key));
       const plain = aead.open(new Uint8Array(nonce), new Uint8Array(ct), Buffer.from(aad, 'utf8'));
       if (!plain) throw new SecurePayloadError(UNAUTHORIZED, 'Gagal mendekripsi response (kunci salah atau data rusak)');
@@ -328,14 +372,14 @@ export class SecurePayloadNode {
       if (!digVal) throw new SecurePayloadError(BAD_REQUEST, 'Format digest response salah (harus sha256=...)');
       const calc = bodyDigestB64(bodyForSig);
       if (!timingSafeEqualString(digVal, calc)) throw new SecurePayloadError(UNPROCESSABLE, 'Integritas Body Digest response gagal');
-      const msg = respMessage(this.version, reqNonceB64, respTs, respNonceB64, calc);
+      const msg = respMessage(ver, reqNonce, respTs, respNonce, calc);
       if (this.signAlg === 'ed25519') {
         const pub = safeB64Decode(this.opts.ed25519PublicKeyServerB64 ?? '') ?? (() => { throw new SecurePayloadError(BAD_REQUEST, 'Public key Ed25519 server tidak valid/tersedia di client'); })();
         const sig = safeB64Decode(sigIn) ?? (() => { throw new SecurePayloadError(BAD_REQUEST, 'Format signature Ed25519 response rusak'); })();
         if (!nacl.sign.detached.verify(Buffer.from(msg, 'utf8'), new Uint8Array(sig), new Uint8Array(pub))) throw new SecurePayloadError(UNAUTHORIZED, 'Tanda Tangan response (Ed25519) tidak valid');
       } else {
         if (!this.opts.hmacSecretRaw || this.opts.hmacSecretRaw.length < 32) throw new SecurePayloadError(BAD_REQUEST, 'HMAC secret client tidak valid/tersedia');
-        const signKey = deriveSubkey(Buffer.from(this.opts.hmacSecretRaw, 'utf8'), KDF_PURPOSE_SIGN_RESP, this.version, this.deriveKeys);
+        const signKey = deriveSubkey(Buffer.from(this.opts.hmacSecretRaw, 'utf8'), KDF_PURPOSE_SIGN_RESP, ver, this.deriveKeys);
         if (!timingSafeEqualString(signHmac(msg, signKey), sigIn)) throw new SecurePayloadError(UNAUTHORIZED, 'Tanda Tangan response (HMAC) tidak valid');
       }
       return { mode: this.mode === 'both' ? 'BOTH' : 'HMAC', bodyPlain: bodyForSig, json: JSON.parse(bodyForSig) };
@@ -346,8 +390,10 @@ export class SecurePayloadNode {
 
   /** Commit nonce setelah autentikasi sukses (auth-then-commit). */
   private commitReplay(cid: string, kid: string, nonceB64: string): void {
-    if (!this.replayStore) return;
-    const key = createHash('sha256').update(`${cid}|${kid}|${nonceB64}`).digest('hex');
+    const seed = decodeNonceStrict(nonceB64);
+    if (!seed) throw new SecurePayloadError(BAD_REQUEST, 'Format nonce tidak valid (harus base64 16 byte)');
+    const canonical = seed.toString('base64');
+    const key = createHash('sha256').update(`${cid}|${kid}|${canonical}`).digest('hex');
     if (!this.replayStore(key, this.replayTtl + this.clockSkew)) throw new SecurePayloadError(UNAUTHORIZED, 'Replay detected');
   }
 

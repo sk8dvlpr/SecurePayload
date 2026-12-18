@@ -353,7 +353,6 @@ final class ReplayAndSecurityTest extends TestCase
 
         $ref = new \ReflectionClass(ReplayGuard::class);
         $method = $ref->getMethod('cleanupNonceFiles');
-        $method->setAccessible(true);
         $method->invoke(new ReplayGuard($config));
 
         // Should return early and not crash, and skip the directory

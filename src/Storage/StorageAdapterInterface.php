@@ -21,7 +21,7 @@ interface StorageAdapterInterface
      *
      * @throws SecurePayloadException Jika key tidak valid atau penulisan gagal.
      */
-    public function put(string $key, string $contents): void;
+    public function put(string $key, #[\SensitiveParameter] string $contents): void;
 
     /**
      * Ambil seluruh isi blob pada $key.

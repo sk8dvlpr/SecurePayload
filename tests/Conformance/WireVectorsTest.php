@@ -13,19 +13,21 @@ final class WireVectorsTest extends TestCase
      */
     public function wireFixtureProvider(): iterable
     {
-        foreach (FixtureLoader::listJsonFiles('wire') as $path) {
-            $data = FixtureLoader::loadFile($path);
-            yield $data['id'] => [$path];
+        foreach (['v3', 'v5'] as $version) {
+            foreach (FixtureLoader::listJsonFiles('wire', $version) as $path) {
+                $data = FixtureLoader::loadFile($path);
+                yield $version . ':' . $data['id'] => [$path, $version];
+            }
         }
     }
 
     /**
      * @dataProvider wireFixtureProvider
      */
-    public function testWireFixtureVerifyAndOptionalRoundtrip(string $path): void
+    public function testWireFixtureVerifyAndOptionalRoundtrip(string $path, string $version): void
     {
         $fixture = FixtureLoader::loadFile($path);
-        $keys = FixtureLoader::loadKeys($fixture['keys_ref'] ?? 'standard');
+        $keys = FixtureLoader::loadKeys($fixture['keys_ref'] ?? 'standard', $version);
         $config = $fixture['config'];
         $config['protocol_version'] = $fixture['protocol_version'];
         $fixed = $fixture['fixed'];

@@ -73,13 +73,13 @@ final class DbKeyProviderTest extends TestCase
         $this->insertKey([
             'client_id' => 'c1',
             'key_id' => 'k1',
-            'hmac_secret' => 'plain-hmac-secret-123'
+            'hmac_secret' => 'plain-hmac-secret-must-be-32bytes!'
         ]);
 
         $provider = new DbKeyProvider($this->pdo);
         $keys = $provider->load('c1', 'k1');
 
-        $this->assertSame('plain-hmac-secret-123', $keys['hmacSecret']);
+        $this->assertSame('plain-hmac-secret-must-be-32bytes!', $keys['hmacSecret']);
         $this->assertNull($keys['aeadKeyB64']);
     }
 
@@ -88,15 +88,15 @@ final class DbKeyProviderTest extends TestCase
         $this->insertKey([
             'client_id' => 'c2',
             'key_id' => 'k2',
-            'hmac_secret' => 'hmac-2',
-            'aead_key_b64' => 'aead-2'
+            'hmac_secret' => 'hmac-second-secret-must-be-32bytes!',
+            'aead_key_b64' => base64_encode(str_repeat("\x22", 32))
         ]);
 
         $provider = new DbKeyProvider($this->pdo);
         $keys = $provider->load('c2', 'k2');
 
-        $this->assertSame('hmac-2', $keys['hmacSecret']);
-        $this->assertSame('aead-2', $keys['aeadKeyB64']);
+        $this->assertSame('hmac-second-secret-must-be-32bytes!', $keys['hmacSecret']);
+        $this->assertSame(base64_encode(str_repeat("\x22", 32)), $keys['aeadKeyB64']);
     }
 
     public function testLoad_KeyNotFound_ReturnsNulls(): void
@@ -115,13 +115,13 @@ final class DbKeyProviderTest extends TestCase
         $this->insertKey([
             'client_id' => 'ceold',
             'key_id' => 'kold',
-            'hmac_secret' => 'plain-hmac-secret-123',
+            'hmac_secret' => 'plain-hmac-secret-must-be-32bytes!',
         ]);
 
         $provider = new DbKeyProvider($this->pdo);
         $keys = $provider->load('ceold', 'kold');
 
-        $this->assertSame('plain-hmac-secret-123', $keys['hmacSecret']);
+        $this->assertSame('plain-hmac-secret-must-be-32bytes!', $keys['hmacSecret']);
         $this->assertNull($keys['ed25519PublicKeyB64']);
     }
 
@@ -163,7 +163,7 @@ final class DbKeyProviderTest extends TestCase
         $this->insertKey([
             'client_id' => 'c4',
             'key_id' => 'k4',
-            'hmac_secret' => 'plain-hmac',
+            'hmac_secret' => 'plain-hmac-secret-must-be-32bytes!',
             'aead_key_b64' => null,
             'wrapped_b64' => $wrappedAead,
             'kek_id' => $kekId
@@ -172,7 +172,7 @@ final class DbKeyProviderTest extends TestCase
         $provider = new DbKeyProvider($this->pdo, [], $kms);
 
         $keys = $provider->load('c4', 'k4');
-        $this->assertSame('plain-hmac', $keys['hmacSecret']);
+        $this->assertSame('plain-hmac-secret-must-be-32bytes!', $keys['hmacSecret']);
         $this->assertSame(base64_encode($plainAead), $keys['aeadKeyB64']);
     }
 
@@ -269,7 +269,7 @@ final class DbKeyProviderTest extends TestCase
         $pdo->exec("CREATE TABLE my_keys (
             cid TEXT, kid TEXT, hmac TEXT, aead TEXT, wrapped TEXT, kek TEXT
         )");
-        $pdo->exec("INSERT INTO my_keys (cid, kid, hmac) VALUES ('c1', 'k1', 'hmac-value-for-test-ok')");
+        $pdo->exec("INSERT INTO my_keys (cid, kid, hmac) VALUES ('c1', 'k1', 'hmac-value-for-test-must-be-32bytes-ok')");
 
         $provider = new DbKeyProvider($pdo, [
             'table'      => 'my_keys',
@@ -282,7 +282,7 @@ final class DbKeyProviderTest extends TestCase
         ]);
 
         $result = $provider->load('c1', 'k1');
-        $this->assertSame('hmac-value-for-test-ok', $result['hmacSecret']);
+        $this->assertSame('hmac-value-for-test-must-be-32bytes-ok', $result['hmacSecret']);
     }
 
     // [COV-DB-02] Wrapped key + KMS tapi unwrap gagal → RuntimeException dari catch block

@@ -15,6 +15,7 @@ from ._canonical import (
     build_response_aead_aad,
     canonical_query,
     collect_bound_headers,
+    decode_nonce_strict,
     derive_subkey,
     hmac_message,
     normalize_path,
@@ -41,7 +42,7 @@ from .errors import (
 from .server import SecurePayloadServer
 from .types import Mode, Options, SignAlg, VerifyResult
 
-__version__ = "0.1.0"
+__version__ = "4.0.0"
 
 __all__ = [
     "AEAD_ALG",
@@ -68,6 +69,7 @@ __all__ = [
     "build_response_aead_aad",
     "canonical_query",
     "collect_bound_headers",
+    "decode_nonce_strict",
     "derive_subkey",
     "hmac_message",
     "normalize_path",

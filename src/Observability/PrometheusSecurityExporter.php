@@ -16,18 +16,31 @@ use SecurePayload\SecurePayload;
  */
 final class PrometheusSecurityExporter
 {
-    private string $namespace;
-    private bool $includeClientId;
-    private bool $includeKeyId;
+    /**
+     * DOS-04: Batas maksimum jumlah seri (kombinasi label) yang berbeda.
+     * Kombinasi label BARU di atas batas ini tidak lagi masuk counter —
+     * dihitung ke counter overflow terpisah; seri yang sudah ada tidak
+     * pernah di-reset. Atur `maxLabelSeries` di konstruktor untuk override.
+     */
+    public const int MAX_LABEL_SERIES = 10000;
+
+    private readonly string $namespace;
+    private readonly bool $includeClientId;
+    private readonly bool $includeKeyId;
+    private readonly int $maxLabelSeries;
 
     /** @var array<string,int> key = serialized label set */
     private array $counters = [];
+
+    /** DOS-04: hitungan kombinasi label baru yang ditolak karena cap seri. */
+    private int $seriesOverflow = 0;
 
     /**
      * @param array<string,mixed> $opts
      *   - namespace: string (default 'securepayload')
      *   - includeClientId: bool (default false)
      *   - includeKeyId: bool (default false)
+     *   - maxLabelSeries: int (default MAX_LABEL_SERIES; nilai <1 → default)
      */
     public function __construct(array $opts = [])
     {
@@ -36,6 +49,9 @@ final class PrometheusSecurityExporter
             : 'securepayload';
         $this->includeClientId = !empty($opts['includeClientId']);
         $this->includeKeyId = !empty($opts['includeKeyId']);
+        // DOS-04: cap cardinality; tidak pernah throw (observability harus aman).
+        $cap = $opts['maxLabelSeries'] ?? self::MAX_LABEL_SERIES;
+        $this->maxLabelSeries = is_int($cap) && $cap >= 1 ? $cap : self::MAX_LABEL_SERIES;
     }
 
     /**
@@ -59,12 +75,19 @@ final class PrometheusSecurityExporter
     {
         $labels = ['event' => $event];
         if ($this->includeClientId && isset($context['clientId'])) {
-            $labels['client_id'] = (string) $context['clientId'];
+            $labels['client_id'] = self::labelString($context['clientId']);
         }
         if ($this->includeKeyId && isset($context['keyId'])) {
-            $labels['key_id'] = (string) $context['keyId'];
+            $labels['key_id'] = self::labelString($context['keyId']);
         }
         $key = $this->labelKey($labels);
+
+        // DOS-04: tolak kombinasi label BARU di atas cap; seri yang sudah ada
+        // terus bertambah, tidak pernah di-reset.
+        if (!isset($this->counters[$key]) && count($this->counters) >= $this->maxLabelSeries) {
+            $this->seriesOverflow++;
+            return;
+        }
         $this->counters[$key] = ($this->counters[$key] ?? 0) + 1;
     }
 
@@ -93,13 +116,29 @@ final class PrometheusSecurityExporter
             $lines[] = $metric . '{' . implode(',', $parts) . '} ' . $value;
         }
 
+        // DOS-04: baris overflow tambahan HANYA bila ada kombinasi baru yang
+        // pernah ditolak — output untuk volume normal persis seperti sebelumnya.
+        if ($this->seriesOverflow > 0) {
+            $overflow = $this->namespace . '_security_event_series_overflow_total';
+            $lines[] = '# HELP ' . $overflow . ' Total kombinasi label baru yang ditolak karena batas seri (DOS-04)';
+            $lines[] = '# TYPE ' . $overflow . ' counter';
+            $lines[] = $overflow . ' ' . $this->seriesOverflow;
+        }
+
         return implode("\n", $lines) . "\n";
+    }
+
+    /** DOS-04: Jumlah kombinasi label baru yang ditolak karena cap seri. */
+    public function getOverflowCount(): int
+    {
+        return $this->seriesOverflow;
     }
 
     /** Reset counter (hanya untuk testing). */
     public function reset(): void
     {
         $this->counters = [];
+        $this->seriesOverflow = 0;
     }
 
     /**
@@ -141,7 +180,19 @@ final class PrometheusSecurityExporter
     private function labelKeyDecode(string $key): array
     {
         $decoded = json_decode($key, true);
-        return is_array($decoded) ? $decoded : [];
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $out = [];
+        foreach ($decoded as $k => $v) {
+            $out[(string) $k] = self::labelString($v);
+        }
+        return $out;
+    }
+
+    private static function labelString(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 
     private static function escapeLabel(string $value): string

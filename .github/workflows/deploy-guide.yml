@@ -26,7 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        # action-pinned: https://github.com/actions/checkout (tag v4)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Verify guide dist
         run: |
@@ -38,10 +39,12 @@ jobs:
           echo "guide/dist OK ($(find guide/dist -type f | wc -l) files)"
 
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        # action-pinned: https://github.com/actions/configure-pages (tag v5)
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        # action-pinned: https://github.com/actions/upload-pages-artifact (tag v3)
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
           path: guide/dist
 
@@ -54,4 +57,5 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        # action-pinned: https://github.com/actions/deploy-pages (tag v4)
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

@@ -6,7 +6,7 @@ import (
 )
 
 // GinVerify mengembalikan middleware Gin yang memverifikasi request SecurePayload.
-// Body mentah dibaca via c.GetRawData(); path dari URL.Path; query dari RawQuery.
+// Body mentah dibaca via c.GetRawData(); path raw dari URL.EscapedPath() (sebelum decode); query dari RawQuery.
 func GinVerify(client *securepayload.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rawBody, err := c.GetRawData()
@@ -15,7 +15,7 @@ func GinVerify(client *securepayload.Client) gin.HandlerFunc {
 			return
 		}
 		headers := HeadersFromHTTP(c.Request.Header)
-		path := c.Request.URL.Path
+		path := c.Request.URL.EscapedPath()
 		if path == "" {
 			path = "/"
 		}
@@ -41,3 +41,4 @@ func GinVerifyResult(c *gin.Context) (securepayload.VerifyResult, bool) {
 	r, ok := v.(securepayload.VerifyResult)
 	return r, ok
 }
+

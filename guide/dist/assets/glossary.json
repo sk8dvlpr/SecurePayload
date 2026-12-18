@@ -60,8 +60,8 @@
     "en": "A traffic splitter across several servers."
   },
   "protocol-version": {
-    "id": "“Bahasa” wire yang harus sama di kedua sisi (default 4).",
-    "en": "The wire “language” both sides must share (default 4)."
+    "id": "“Bahasa” wire yang harus sama di kedua sisi (default 5; v4 legacy via allowLegacyV4, v3 eksplisit).",
+    "en": "The wire “language” both sides must share (default 5; legacy v4 via allowLegacyV4, v3 explicit)."
   },
   "canonical-request": {
     "id": "Bentuk baku method/path/query agar tanda tangan cocok.",

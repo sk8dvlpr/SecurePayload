@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SecurePayload\Server;
 
+use SensitiveParameter;
 use SecurePayload\Compression\PayloadCompressor;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Internal\SecurePayloadConfig;
@@ -28,13 +29,13 @@ final class RequestVerifier
     /**
      * Verifikasi Request dengan Exception jika tidak valid.
      *
-     * @param array<string,string> $headers
-     * @param array|string $query
+     * @param array<string,string>       $headers
+     * @param array<string,mixed>|string $query
      *
      * @return array{mode:string, bodyPlain:string|null, json:mixed}
      * @throws SecurePayloadException Jika verifikasi gagal.
      */
-    public function verifyOrThrow(array $headers, string $rawBody, string $method, string $path, $query): array
+    public function verifyOrThrow(array $headers, #[SensitiveParameter] string $rawBody, string $method, string $path, $query): array
     {
         // Normalisasi header key menjadi uppercase untuk pencarian case-insensitive (pseudo)
         $H = [];
@@ -43,6 +44,44 @@ final class RequestVerifier
                 continue;
             }
             $H[strtoupper($k)] = (string) $v;
+        }
+
+        // --- DOS-7: Batas ukuran request sebelum decode/decrypt ---
+        // Semua penolakan terjadi di sini sebelum timestamp/replay/key loading/decryption.
+        $maxBodyBytes = $this->config->getMaxBodyBytes();
+        if ($maxBodyBytes > 0 && strlen($rawBody) > $maxBodyBytes) {
+            throw new SecurePayloadException(
+                'Body melebihi batas maxBodyBytes',
+                SecurePayloadException::UNPROCESSABLE,
+                ['batas' => $maxBodyBytes, 'panjang' => strlen($rawBody)]
+            );
+        }
+
+        $maxHeaderBytes = $this->config->getMaxHeaderBytes();
+        if ($maxHeaderBytes > 0) {
+            $totalHeaderBytes = 0;
+            foreach ($H as $name => $value) {
+                $totalHeaderBytes += strlen($name) + strlen($value);
+            }
+            if ($totalHeaderBytes > $maxHeaderBytes) {
+                throw new SecurePayloadException(
+                    'Header melebihi batas maxHeaderBytes',
+                    SecurePayloadException::UNPROCESSABLE,
+                    ['batas' => $maxHeaderBytes, 'total' => $totalHeaderBytes]
+                );
+            }
+        }
+
+        $maxQueryParams = $this->config->getMaxQueryParams();
+        if ($maxQueryParams > 0) {
+            $paramCount = is_array($query) ? count($query) : 0;
+            if ($paramCount > $maxQueryParams) {
+                throw new SecurePayloadException(
+                    'Jumlah query params melebihi batas maxQueryParams',
+                    SecurePayloadException::UNPROCESSABLE,
+                    ['batas' => $maxQueryParams, 'count' => $paramCount]
+                );
+            }
         }
 
         $ver = $H[self::upper(SecurePayload::HX_SIG_VER)] ?? '';
@@ -55,8 +94,22 @@ final class RequestVerifier
         if ($ver === '' || $cid === '' || $kid === '' || $tsStr === '' || $nonceB64 === '') {
             throw new SecurePayloadException('Header keamanan tidak lengkap', SecurePayloadException::BAD_REQUEST);
         }
-        if ($ver !== $this->config->getVersion()) {
-            throw new SecurePayloadException('Versi protokol tidak didukung', SecurePayloadException::BAD_REQUEST, ['terima' => $ver, 'ekspektasi' => $this->config->getVersion()]);
+
+        // 1b. X-Nonce wajib Base64 kanonik tepat 16 byte. Validasi format lebih dulu
+        // agar varian encoding (whitespace/padding) tidak lolos sebagai nonce berbeda.
+        if (Digest::decodeNonceStrict($nonceB64) === null) {
+            throw new SecurePayloadException('Header X-Nonce tidak valid (wajib base64 kanonik 16 byte)', SecurePayloadException::BAD_REQUEST);
+        }
+
+        // 2. Validasi versi protokol (SEC-11: Legacy V4 support)
+        // Terima jika: ver === config version, atau ver=== '4' && config v5 && allowLegacyV4
+        $cfgVersion = $this->config->getVersion();
+        $cfgAllowLegacyV4 = $this->config->getAllowLegacyV4();
+
+        if ($ver !== $cfgVersion) {
+            if (!($ver === '4' && $cfgVersion === '5' && $cfgAllowLegacyV4)) {
+                throw new SecurePayloadException('Versi protokol tidak didukung', SecurePayloadException::BAD_REQUEST, ['terima' => $ver, 'ekspektasi' => $cfgVersion]);
+            }
         }
 
         // 2. Validasi Timestamp
@@ -78,7 +131,8 @@ final class RequestVerifier
 
         // Menyiapkan parameter request kanonik dari input Server (BUKAN dari header X-Canonical-Request)
         $method = strtoupper($method);
-        $path = Canonical::normalizePath($path ?: '/');
+        $rawPath = $path;
+        $path = Canonical::normalizePath($rawPath, $ver);
 
         if (is_array($query)) {
             $qStr = Canonical::canonicalQuery($query);
@@ -95,12 +149,16 @@ final class RequestVerifier
         $keyLoader = $this->config->getKeyLoader();
         if ($keyLoader) {
             $keys = (array) call_user_func($keyLoader, $cid, $kid);
-            $hmacRaw = $keys['hmacSecret'] ?? null;
-            $aeadB64 = $keys['aeadKeyB64'] ?? null;
-            $ed25519PubB64 = $keys['ed25519PublicKeyB64'] ?? null;
-            $mldsaPubB64 = $keys['mldsaPublicKeyB64'] ?? null;
+            $hmacVal = $keys['hmacSecret'] ?? null;
+            $hmacRaw = is_string($hmacVal) && $hmacVal !== '' ? $hmacVal : null;
+            $aeadVal = $keys['aeadKeyB64'] ?? null;
+            $aeadB64 = is_string($aeadVal) && $aeadVal !== '' ? $aeadVal : null;
+            $ed25519Val = $keys['ed25519PublicKeyB64'] ?? null;
+            $ed25519PubB64 = is_string($ed25519Val) && $ed25519Val !== '' ? $ed25519Val : null;
+            $mldsaVal = $keys['mldsaPublicKeyB64'] ?? null;
+            $mldsaPubB64 = is_string($mldsaVal) && $mldsaVal !== '' ? $mldsaVal : null;
         }
-        if ($mldsaPubB64 === null || $mldsaPubB64 === '') {
+        if ($mldsaPubB64 === null) {
             $mldsaPubB64 = $this->config->getMldsaPublicKeyB64();
         }
 
@@ -124,7 +182,8 @@ final class RequestVerifier
         // Deteksi apakah ini request terenkripsi
         if (($this->config->getMode() === 'aead' || $this->config->getMode() === 'both') && $aeadAlg === SecurePayload::AEAD_ALG) {
             $json = json_decode($rawBody, true);
-            $blobB64 = is_array($json) ? ($json['__aead_b64'] ?? '') : '';
+            $blobRaw = is_array($json) ? ($json['__aead_b64'] ?? '') : '';
+            $blobB64 = is_string($blobRaw) ? $blobRaw : '';
             if ($blobB64 === '') {
                 throw new SecurePayloadException('Payload AEAD tidak ditemukan', SecurePayloadException::BAD_REQUEST);
             }
@@ -136,10 +195,10 @@ final class RequestVerifier
                 throw new SecurePayloadException('Kunci AEAD server tidak valid/tersedia', SecurePayloadException::SERVER_ERROR);
             }
             // Derivasi subkey HKDF (no-op bila deriveKeys nonaktif).
-            $keyRaw = $this->config->deriveSubkey($keyRaw, SecurePayload::KDF_PURPOSE_AEAD_REQ);
+            $keyRaw = $this->config->deriveSubkey($keyRaw, SecurePayload::KDF_PURPOSE_AEAD_REQ, $ver);
 
-            // Hitung ulang nonce yang seharusnya
-            $nonceCalc = Aead::aeadNonceFrom($nonceB64, $method, $path, $qStr);
+            // Hitung ulang nonce yang seharusnya (raw path; aeadNonceFrom normalize sekali)
+            $nonceCalc = Aead::aeadNonceFrom($nonceB64, $method, $rawPath, $qStr, $ver);
             $nonceHdr = base64_decode($aeadNonceHdrB64, true) ?: '';
 
             // Verifikasi integritas nonce (mencegah pemindahan nonce curian ke konteks lain)
@@ -156,12 +215,19 @@ final class RequestVerifier
             // AAD diturunkan dari timestamp request + header kritikal yang diikat.
             // Nilai dibaca dari header request masuk (sumber yang sama yang akan
             // dimanipulasi penyerang), sehingga setiap perubahan menggagalkan dekripsi.
+            // Sejak v5, X-Payload-Encoding terikat otomatis bila header ada
+            // (legacy v4: residual deprecated, header encoding tidak terautentikasi).
             $boundHeaders = $this->config->collectBoundHeaders($headers);
+            $encHdrKey = self::upper(SecurePayload::HX_PAYLOAD_ENCODING);
+            if ($ver === '5' && array_key_exists($encHdrKey, $H)) {
+                $boundHeaders['x-payload-encoding'] = $H[$encHdrKey];
+                ksort($boundHeaders);
+            }
 
             // Dekripsi
             $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(
                 $ct,
-                Aead::buildRequestAeadAad($ver, $tsStr, $boundHeaders),
+                Aead::buildRequestAeadAad($ver, $tsStr, $boundHeaders, $cid, $kid, $method, $path, $qStr),
                 $nonceCalc,
                 $keyRaw
             );
@@ -176,13 +242,15 @@ final class RequestVerifier
 
             if ($this->config->getMode() === 'aead') {
                 // Selesai jika hanya AEAD. Integritas sudah dijamin tag AEAD;
-                // dekompresi + validasi skema dieksekusi SETELAH titik ini.
+                // commit nonce tepat setelah autentikasi AEAD sukses dan SEBELUM
+                // dekompresi + validasi skema (request terautentikasi yang gagal
+                // dekompresi/schema tetap membakar nonce, mencegah replay commit).
+                // Replay 401 dari checkReplay terjadi sebelum dekompresi/schema.
+                $this->replayGuard->checkReplay($cid, $kid, $tsStr, $nonceB64);
                 $plain = $this->finalizeBody($plain, $H);
                 $result['bodyPlain'] = $plain;
                 $result['json'] = json_decode($plain, true);
                 $this->enforcePayloadSchema($result['json'], $cid, $kid);
-                // Commit nonce HANYA setelah autentikasi AEAD sukses.
-                $this->replayGuard->checkReplay($cid, $kid, $tsStr, $nonceB64);
                 return $result;
             }
 
@@ -229,8 +297,11 @@ final class RequestVerifier
                 throw new SecurePayloadException('Integritas Body Digest HMAC gagal', SecurePayloadException::UNPROCESSABLE);
             }
 
-            // 2. Verifikasi Signature sesuai algoritma
-            $msg = Messages::hmacMessage($this->config->getVersion(), $cid, $kid, $tsStr, $nonceB64, $method, $path, $qStr, $calcDig);
+            // 2. Verifikasi Signature sesuai algoritma.
+            // Sejak v5, header X-Payload-Encoding bila ada ikut ditandatangani
+            // dalam pesan kanonik (legacy v4: residual deprecated, tidak diubah).
+            $encForSig = ($ver === '5') ? ($H[self::upper(SecurePayload::HX_PAYLOAD_ENCODING)] ?? '') : '';
+            $msg = Messages::hmacMessage($ver, $cid, $kid, $tsStr, $nonceB64, $method, $path, $qStr, $calcDig, $encForSig);
 
             if ($this->config->getSignAlg() === SecurePayload::SIGN_ALG_HYBRID) {
                 $this->config->ensureSodium();
@@ -274,7 +345,7 @@ final class RequestVerifier
                     $this->config->emitEvent(SecurePayload::EVENT_KEY_NOT_FOUND, ['clientId' => $cid, 'keyId' => $kid, 'kind' => 'hmac']);
                     throw new SecurePayloadException('Secret Key HMAC tidak ditemukan di server', SecurePayloadException::SERVER_ERROR);
                 }
-                $signKey = $this->config->deriveSubkey((string) $hmacRaw, SecurePayload::KDF_PURPOSE_SIGN_REQ);
+                $signKey = $this->config->deriveSubkey((string) $hmacRaw, SecurePayload::KDF_PURPOSE_SIGN_REQ, $ver);
                 $sigB64 = base64_encode(hash_hmac('sha256', $msg, $signKey, true));
                 if (!hash_equals($sigB64, $sigIn)) {
                     $this->config->emitEvent(SecurePayload::EVENT_SIGNATURE_INVALID, ['clientId' => $cid, 'keyId' => $kid, 'alg' => 'hmac']);
@@ -283,14 +354,17 @@ final class RequestVerifier
             }
 
             $result['mode'] = ($this->config->getMode() === 'both' && isset($rawBodyForHmac)) ? 'BOTH' : 'HMAC';
+            // Commit nonce HANYA setelah signature/HMAC (dan AEAD bila both) sukses,
+            // dan SEBELUM dekompresi + validasi skema: request terautentikasi yang
+            // gagal dekompresi/schema tetap membakar nonce, dan replay 401 terjadi
+            // sebelum dekompresi/schema.
+            $this->replayGuard->checkReplay($cid, $kid, $tsStr, $nonceB64);
             // Dekompresi + validasi skema SETELAH seluruh verifikasi integritas
             // (digest + signature) lolos, TEPAT SEBELUM hasil dikembalikan.
             $finalBody = $this->finalizeBody($bodyForHmac, $H);
             $result['bodyPlain'] = $finalBody;
             $result['json'] = json_decode($finalBody, true);
             $this->enforcePayloadSchema($result['json'], $cid, $kid);
-            // Commit nonce HANYA setelah signature/HMAC (dan AEAD bila both) sukses.
-            $this->replayGuard->checkReplay($cid, $kid, $tsStr, $nonceB64);
             return $result;
         }
 
@@ -302,8 +376,12 @@ final class RequestVerifier
      *
      * WAJIB dipanggil hanya SETELAH seluruh verifikasi integritas (digest/HMAC/tag
      * AEAD) atas byte body berhasil — byte yang didekompresi harus terikat bukti
-     * integritas lebih dahulu. Encoding tidak dikenal ditolak fail-closed (400,
-     * termasuk nilai dipalsukan attacker); dekompresi gagal/melebihi batas → 422.
+     * integritas lebih dahulu. Untuk request v5, header X-Payload-Encoding sudah
+     * terautentikasi (AAD/pesan tanda tangan), sehingga tamper header gagal 401
+     * sebelum fungsi ini; nilai yang lolos di sini sah dari client. (Legacy v4:
+     * residual deprecated, header encoding tidak terautentikasi.) Encoding tidak
+     * dikenal ditolak fail-closed (400, termasuk nilai dipalsukan attacker);
+     * dekompresi gagal/melebihi batas → 422.
      *
      * @param array<string,string> $H Map header yang sudah dinormalisasi uppercase.
      */

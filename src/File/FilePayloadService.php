@@ -13,13 +13,14 @@ use SecurePayload\Exceptions\SecurePayloadException;
 final class FilePayloadService
 {
     public function __construct(
-        private RequestBuilder $requestBuilder,
+        private readonly RequestBuilder $requestBuilder,
     ) {
     }
 
     /**
      * Membangun Payload Aman yang Berisi Lampiran File (Client-Side).
      *
+     * @param array<string,mixed>  $data         Field tambahan yang digabung ke body.
      * @param array<string,string> $extraHeaders (Opsional) Header tambahan yang ikut dikirim;
      *                                    yang terdaftar pada `bindHeaders` diikat ke AAD AEAD.
      *
@@ -59,13 +60,10 @@ final class FilePayloadService
     /**
      * Verifikasi Payload File di Sisi Server.
      *
-     * @param array  $headers   Array header dari request (gunakan `getallheaders()`).
-     * @param string $rawBody   String body mentah dari request (gunakan `file_get_contents('php://input')`).
-     * @param string $method    HTTP Method yang diterima server.
-     * @param string $path      URL Path yang diterima server.
-     * @param array  $constraints Opsi konfigurasi pembatasan file.
-     * @param array|string $query Query string / array dari request server (bukan dari header klien).
-     * @param callable(array<string,string>, string, string, string, array|string): array<string,mixed> $verify
+     * @param array<string,string>        $headers   Array header dari request (gunakan `getallheaders()`).
+     * @param array<string,mixed>         $constraints Opsi konfigurasi pembatasan file.
+     * @param array<string,mixed>|string  $query     Query string / array dari request server (bukan dari header klien).
+     * @param callable(array<string,string>, string, string, string, array<string,mixed>|string): array{ok:bool, status?:int, error?:string, json?:mixed} $verify
      *        Callback verifikasi dasar (mis. verify).
      *
      * @return array{
@@ -84,7 +82,8 @@ final class FilePayloadService
             return $res + ['file' => null, 'data' => null];
         }
 
-        $json = $res['json'];
+        $jsonRaw = $res['json'] ?? null;
+        $json = is_array($jsonRaw) ? $jsonRaw : [];
         $attachment = $json['_attachment'] ?? null;
         $data = $json;
         unset($data['_attachment']); // Pisahkan data bersih dari attachment
@@ -100,11 +99,26 @@ final class FilePayloadService
         }
 
         // 2. Validasi Metadata File
-        $name = FileValidation::sanitizeFileName((string) ($attachment['name'] ?? 'unknown'));
-        $claimedSize = (int) ($attachment['size'] ?? 0);
+        $nameRaw = $attachment['name'] ?? 'unknown';
+        $name = FileValidation::sanitizeFileName(is_scalar($nameRaw) ? (string) $nameRaw : 'unknown');
+        $sizeRaw = $attachment['size'] ?? 0;
+        if (is_int($sizeRaw)) {
+            $claimedSize = $sizeRaw;
+        } elseif (is_string($sizeRaw)) {
+            $claimedSize = (int) $sizeRaw;
+        } else {
+            $claimedSize = 0;
+        }
         $contentB64 = is_string($attachment['content'] ?? null) ? $attachment['content'] : '';
 
-        $maxSize = (int) ($constraints['max_size'] ?? 5 * 1024 * 1024); // 5MB
+        $maxSizeRaw = $constraints['max_size'] ?? 5 * 1024 * 1024; // 5MB
+        if (is_int($maxSizeRaw)) {
+            $maxSize = $maxSizeRaw;
+        } elseif (is_string($maxSizeRaw)) {
+            $maxSize = (int) $maxSizeRaw;
+        } else {
+            $maxSize = 5 * 1024 * 1024;
+        }
 
         // Tolak sebelum decode: field size ATAU estimasi base64 melebihi max (anti DoS alokasi).
         $b64Len = strlen($contentB64);
@@ -120,7 +134,7 @@ final class FilePayloadService
         }
 
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-        $extErr = FileValidation::fileExtensionError($ext, $constraints);
+        $extErr = FileValidation::fileExtensionError($ext, $constraints, $name);
         if ($extErr !== null) {
             return ['ok' => false, 'status' => $extErr[0], 'error' => $extErr[1], 'file' => null, 'data' => $data];
         }
@@ -165,13 +179,16 @@ final class FilePayloadService
             return ['ok' => false, 'status' => $mimeErr[0], 'error' => $mimeErr[1], 'file' => null, 'data' => $data];
         }
 
+        $typeRaw = $attachment['type'] ?? 'application/octet-stream';
+        $attachmentType = is_string($typeRaw) ? $typeRaw : 'application/octet-stream';
+
         return [
             'ok' => true,
             'status' => 200,
             'file' => [
                 'name' => $name,
                 'size' => $actualSize,
-                'type' => $attachment['type'] ?? 'application/octet-stream',
+                'type' => $attachmentType,
                 'content_b64' => $contentB64,
                 'content_decoded' => $decoded,
             ],

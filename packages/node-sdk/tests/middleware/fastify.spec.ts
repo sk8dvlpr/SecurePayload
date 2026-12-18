@@ -39,7 +39,7 @@ describe('fastifySecurePayloadPlugin', () => {
       keyId: 'k1',
       hmacSecretRaw: keys.hmacSecret,
       clock: () => 1_700_000_000,
-      nonceGenerator: () => Buffer.from('nonce1234567891').toString('base64'),
+      nonceGenerator: () => Buffer.from('nonce12345678911').toString('base64'),
     });
     const server = new SecurePayloadNode({
       mode: 'hmac',

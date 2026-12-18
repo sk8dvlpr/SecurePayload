@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace SecurePayload\KMS;
 
 use RuntimeException;
+use Override;
+use SensitiveParameter;
 
 /**
  * Adapter KMS berbasis HashiCorp Vault — Transit Secrets Engine (Phase 7).
@@ -41,7 +43,7 @@ final class VaultKms implements Kms
      * @param string $mount   Path mount Transit (default 'transit').
      * @param callable|null $transport fn(string $method, string $url, array $headers, string $body): array{status:int,body:string}
      */
-    public function __construct(string $address, string $token, string $mount = 'transit', ?callable $transport = null)
+    public function __construct(string $address, #[SensitiveParameter] string $token, string $mount = 'transit', ?callable $transport = null)
     {
         $this->address = rtrim($address, '/');
         $this->token = $token;
@@ -49,7 +51,11 @@ final class VaultKms implements Kms
         $this->transport = $transport ?? [self::class, 'curlTransport'];
     }
 
-    public function wrap(string $kekId, string $plaintext, array $aad): string
+    /**
+     * @param array<string,mixed> $aad
+     */
+    #[\Override]
+    public function wrap(string $kekId, #[SensitiveParameter] string $plaintext, array $aad): string
     {
         $payload = ['plaintext' => base64_encode($plaintext)];
         $ctx = self::contextB64($aad);
@@ -57,7 +63,8 @@ final class VaultKms implements Kms
             $payload['context'] = $ctx;
         }
         $resp = $this->call('/v1/' . $this->mount . '/encrypt/' . rawurlencode($kekId), $payload);
-        $ct = $resp['data']['ciphertext'] ?? null;
+        $data = $resp['data'] ?? null;
+        $ct = is_array($data) ? ($data['ciphertext'] ?? null) : null;
         if (!is_string($ct) || $ct === '') {
             throw new RuntimeException('Vault: ciphertext kosong pada respons encrypt');
         }
@@ -65,7 +72,11 @@ final class VaultKms implements Kms
         return base64_encode($ct);
     }
 
-    public function unwrap(string $kekId, string $blobB64, array $aad): string
+    /**
+     * @param array<string,mixed> $aad
+     */
+    #[\Override]
+    public function unwrap(string $kekId, #[SensitiveParameter] string $blobB64, array $aad): string
     {
         $ct = base64_decode($blobB64, true);
         if ($ct === false || $ct === '') {
@@ -77,7 +88,8 @@ final class VaultKms implements Kms
             $payload['context'] = $ctx;
         }
         $resp = $this->call('/v1/' . $this->mount . '/decrypt/' . rawurlencode($kekId), $payload);
-        $ptB64 = $resp['data']['plaintext'] ?? null;
+        $data = $resp['data'] ?? null;
+        $ptB64 = is_array($data) ? ($data['plaintext'] ?? null) : null;
         if (!is_string($ptB64)) {
             throw new RuntimeException('Vault: plaintext kosong pada respons decrypt');
         }
@@ -114,7 +126,11 @@ final class VaultKms implements Kms
         if (!is_array($json)) {
             throw new RuntimeException('Vault: respons bukan JSON yang valid');
         }
-        return $json;
+        $out = [];
+        foreach ($json as $k => $v) {
+            $out[(string) $k] = $v;
+        }
+        return $out;
     }
 
     /**
@@ -142,6 +158,9 @@ final class VaultKms implements Kms
     {
         if (!extension_loaded('curl')) {
             throw new RuntimeException('ext-curl diperlukan untuk transport default VaultKms (atau inject transport sendiri)');
+        }
+        if ($method === '') {
+            throw new RuntimeException('Vault: method HTTP kosong');
         }
         $ch = curl_init($url);
         if ($ch === false) {

@@ -25,6 +25,8 @@ export interface SecurePayloadNodeOptions {
   ed25519PublicKeyServerB64?: string | null;
   deriveKeys?: boolean;
   bindHeaders?: string[];
+  /** Izinkan request v4 ke server v5 (default false). */
+  allowLegacyV4?: boolean;
   replayTtl?: number;
   clockSkew?: number;
   keyLoader?: ((clientId: string, keyId: string) => {

@@ -29,6 +29,7 @@ from ._canonical import (
     build_response_aead_aad,
     canonical_query,
     collect_bound_headers,
+    decode_nonce_strict,
     derive_subkey,
     hmac_message,
     normalize_path,
@@ -77,6 +78,7 @@ from .types import (
     KeyLoader,
     Options,
     VerifyResult,
+    validate_version,
 )
 
 _TS_RE = re.compile(r"[0-9]+")
@@ -121,6 +123,7 @@ class SecurePayloadServer:
 
     def __init__(self, options: Optional[Options] = None) -> None:
         o = options or Options()
+        validate_version(o.version)
         if o.mode not in _SUPPORTED_MODES:
             raise SecurePayloadError(BAD_REQUEST, f"Mode tidak valid: {o.mode}")
         if o.sign_alg not in _SUPPORTED_SIGN_ALGS:
@@ -188,6 +191,7 @@ class SecurePayloadServer:
         Return ``{"mode": "AEAD"|"HMAC"|"BOTH", "body_plain": str|None, "json": any}``.
         """
         o = self._o
+        validate_version(o.version)
         H = {str(k).upper(): str(v) for k, v in headers.items()}
 
         ver = H.get(HX_SIG_VER.upper(), "")
@@ -199,6 +203,11 @@ class SecurePayloadServer:
         # 1. Kelengkapan & versi header.
         if not (ver and cid and kid and ts_str and nonce_b64):
             raise SecurePayloadError(BAD_REQUEST, "Header keamanan tidak lengkap")
+        try:
+            nonce_seed = decode_nonce_strict(nonce_b64)
+        except ValueError:
+            raise SecurePayloadError(BAD_REQUEST, "Format nonce tidak valid (harus base64 16 byte)") from None
+        nonce_canonical = b64_encode(nonce_seed)
         if ver != o.version:
             raise SecurePayloadError(BAD_REQUEST, "Versi protokol tidak didukung")
 
@@ -210,8 +219,9 @@ class SecurePayloadServer:
         if ts > now + o.clock_skew or ts < now - (o.replay_ttl + o.clock_skew):
             raise SecurePayloadError(UNAUTHORIZED, "Timestamp di luar batas wajar (kadaluarsa atau jam salah)")
 
-        # 3. Proteksi replay.
-        self._check_replay(cid, kid, nonce_b64)
+        # 3. Proteksi replay di-commit setelah autentikasi sukses (auth-then-commit),
+        #    sama seperti RequestVerifier.php. Commit sebelum verifikasi membuat
+        #    penyerang tanpa kredensial bisa membakar nonce yang di-intercept.
 
         # Parameter kanonik dari input server — BUKAN dari X-Canonical-Request.
         m = method.upper()
@@ -246,7 +256,7 @@ class SecurePayloadServer:
 
             # Nonce dihitung ulang lalu dibandingkan constant-time dengan header
             # (integritas binding konteks; cegah pemindahan nonce antar-konteks).
-            nonce_calc = aead_nonce_from(nonce_b64, m, p, q_str)
+            nonce_calc = aead_nonce_from(nonce_canonical, m, p, q_str)
             nonce_hdr = b64_decode_strict(H.get(HX_AEAD_NONCE.upper(), "")) or b""
             if not secure_compare(nonce_hdr, nonce_calc):
                 raise SecurePayloadError(UNAUTHORIZED, "Nonce mismatch (Integritas request invalid)")
@@ -265,6 +275,8 @@ class SecurePayloadServer:
             plain_text = plain_bytes.decode("utf-8", errors="replace")
 
             if o.mode == "aead":
+                # Commit nonce HANYA setelah autentikasi AEAD sukses.
+                self._check_replay(cid, kid, nonce_canonical)
                 return {"mode": "AEAD", "body_plain": plain_text, "json": _parse_json_or_none(plain_text)}
 
             # BOTH: plaintext hasil dekripsi jadi input verifikasi HMAC/digest.
@@ -297,7 +309,7 @@ class SecurePayloadServer:
                 raise SecurePayloadError(UNPROCESSABLE, "Integritas Body Digest HMAC gagal")
 
             # 2. Verifikasi signature atas pesan kanonik.
-            msg = hmac_message(o.version, cid, kid, ts_str, nonce_b64, m, p, q_str, calc_dig)
+            msg = hmac_message(o.version, cid, kid, ts_str, nonce_canonical, m, p, q_str, calc_dig)
 
             if o.sign_alg == "ed25519":
                 pub_raw = b64_decode_strict(self._kv(keys, "ed25519_public_key_b64", o.ed25519_public_key_b64) or "")
@@ -320,6 +332,8 @@ class SecurePayloadServer:
                 if not secure_compare(sign_hmac_b64(msg, sign_key).encode(), sig_in.encode()):
                     raise SecurePayloadError(UNAUTHORIZED, "Tanda Tangan (Signature) tidak valid")
 
+            # Commit nonce HANYA setelah signature/HMAC (dan AEAD bila both) sukses.
+            self._check_replay(cid, kid, nonce_canonical)
             final_mode = "BOTH" if (o.mode == "both" and raw_body_for_hmac is not None) else "HMAC"
             return {
                 "mode": final_mode,
@@ -339,6 +353,7 @@ class SecurePayloadServer:
         Ed25519 response memakai keypair SERVER (``ed25519_secret_key_server_b64``).
         """
         o = self._o
+        validate_version(o.version)
         H = {str(k).upper(): str(v) for k, v in request_headers.items()}
 
         cid = H.get(HX_CLIENT_ID.upper(), "")
@@ -346,12 +361,22 @@ class SecurePayloadServer:
         req_nonce_b64 = H.get(HX_NONCE.upper(), "")
         if not req_nonce_b64:
             raise SecurePayloadError(BAD_REQUEST, "Nonce request tidak ditemukan untuk binding response")
+        try:
+            req_nonce_seed = decode_nonce_strict(req_nonce_b64)
+        except ValueError:
+            raise SecurePayloadError(BAD_REQUEST, "Format nonce request tidak valid (harus base64 16 byte)") from None
+        req_nonce_b64 = b64_encode(req_nonce_seed)
 
         keys = self._load_keys(cid, kid)
 
         ver = o.version
         resp_ts = str(o.clock())
         resp_nonce_b64 = o.resp_nonce_generator()
+        try:
+            resp_nonce_seed = decode_nonce_strict(resp_nonce_b64)
+        except ValueError:
+            raise SecurePayloadError(BAD_REQUEST, "Format nonce response tidak valid (harus base64 16 byte)") from None
+        resp_nonce_b64 = b64_encode(resp_nonce_seed)
 
         resp_headers: Dict[str, str] = {
             HX_RESP_TIMESTAMP: resp_ts,

@@ -1,0 +1,16 @@
+{
+    "id": "hkdf-derive",
+    "cases": [
+        {
+            "master": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+            "purpose": "sp-sign-req|v5",
+            "expected_hex": "3372ac978c142fe9d6da32d0aae11219235bce4de75bfb1d3574425bdb4b3b3f"
+        },
+        {
+            "master_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "master": "\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011\u0011",
+            "purpose": "sp-aead-req|v5",
+            "expected_hex": "5f643e5da699d9107aa09498eac0917664c6595950efd8851eb473cb94100c95"
+        }
+    ]
+}

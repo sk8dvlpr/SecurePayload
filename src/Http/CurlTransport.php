@@ -7,27 +7,26 @@ use SecurePayload\Exceptions\SecurePayloadException;
 
 final class CurlTransport implements HttpTransportInterface
 {
-    private int $timeout;
-    private int $connectTimeout;
-    private bool $requireHttps;
-
     /**
      * @param int  $timeout        CURLOPT_TIMEOUT (detik); 0 = tanpa batas (tidak disarankan).
      * @param int  $connectTimeout CURLOPT_CONNECTTIMEOUT (detik).
      * @param bool $requireHttps   Tolak skema non-https (default true).
      */
-    public function __construct(int $timeout = 30, int $connectTimeout = 10, bool $requireHttps = false)
-    {
-        $this->timeout = $timeout;
-        $this->connectTimeout = $connectTimeout;
-        $this->requireHttps = $requireHttps;
+    public function __construct(
+        private readonly int $timeout = 30,
+        private readonly int $connectTimeout = 10,
+        private readonly bool $requireHttps = false
+    ) {
     }
 
+    #[\Override]
     public function send(string $url, string $method, string $body, array $headers): array
     {
         if (!extension_loaded('curl')) {
             throw new SecurePayloadException('Ekstensi cURL diperlukan', SecurePayloadException::SERVER_ERROR);
         }
+
+        self::validateHeaders($headers);
 
         $scheme = strtolower((string) (parse_url($url, PHP_URL_SCHEME) ?? ''));
         if ($this->requireHttps && $scheme !== 'https') {
@@ -49,8 +48,13 @@ final class CurlTransport implements HttpTransportInterface
         }
         $outHeaders[] = 'Content-Type: application/json';
 
+        $upperMethod = strtoupper($method);
+        if ($upperMethod === '') {
+            throw new SecurePayloadException('Method HTTP kosong pada CurlTransport', SecurePayloadException::BAD_REQUEST);
+        }
+
         $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, strtoupper($method));
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $upperMethod);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $outHeaders);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -82,5 +86,16 @@ final class CurlTransport implements HttpTransportInterface
             $bodyStr,
             $err
         );
+    }
+
+    /**
+     * Validasi header transport (NET-1): tolak nama/nilai ber-CRLF.
+     * Tersedia sebagai public static agar mudah diuji tanpa I/O jaringan.
+     *
+     * @param array<string,string> $headers
+     */
+    public static function validateHeaders(array $headers): void
+    {
+        HeaderGuard::validateTransport($headers);
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace SecurePayload\KMS;
 
 use RuntimeException;
+use Override;
+use SensitiveParameter;
 
 /**
  * Adapter KMS berbasis Google Cloud KMS (Phase 15).
@@ -28,8 +30,12 @@ use RuntimeException;
  */
 final class GcpKms implements Kms
 {
-    private object $client;
     private ?string $defaultKekId;
+
+    /** @var callable(array<string,mixed>): mixed */
+    private $encrypt;
+    /** @var callable(array<string,mixed>): mixed */
+    private $decrypt;
 
     /**
      * @param object  $kmsClient    Klien GCP KMS (punya encrypt()/decrypt()).
@@ -37,20 +43,29 @@ final class GcpKms implements Kms
      */
     public function __construct(object $kmsClient, ?string $defaultKekId = null)
     {
-        if (!is_callable([$kmsClient, 'encrypt']) || !is_callable([$kmsClient, 'decrypt'])) {
+        /** @var callable(array<string,mixed>): mixed $encrypt */
+        $encrypt = [$kmsClient, 'encrypt'];
+        /** @var callable(array<string,mixed>): mixed $decrypt */
+        $decrypt = [$kmsClient, 'decrypt'];
+        if (!is_callable($encrypt) || !is_callable($decrypt)) {
             throw new RuntimeException('Klien GCP KMS harus memiliki method encrypt() dan decrypt()');
         }
-        $this->client = $kmsClient;
+        $this->encrypt = $encrypt;
+        $this->decrypt = $decrypt;
         $this->defaultKekId = $defaultKekId;
     }
 
-    public function wrap(string $kekId, string $plaintext, array $aad): string
+    /**
+     * @param array<string,mixed> $aad
+     */
+    #[\Override]
+    public function wrap(string $kekId, #[SensitiveParameter] string $plaintext, array $aad): string
     {
         $name = $kekId !== '' ? $kekId : (string) $this->defaultKekId;
         if ($name === '') {
             throw new RuntimeException('GCP KMS: nama crypto key (kekId) wajib diisi untuk encrypt');
         }
-        $result = call_user_func([$this->client, 'encrypt'], [
+        $result = ($this->encrypt)([
             'name' => $name,
             'plaintext' => $plaintext,
             'additionalAuthenticatedData' => self::aadBytes($aad),
@@ -62,7 +77,11 @@ final class GcpKms implements Kms
         return base64_encode($blob);
     }
 
-    public function unwrap(string $kekId, string $blobB64, array $aad): string
+    /**
+     * @param array<string,mixed> $aad
+     */
+    #[\Override]
+    public function unwrap(string $kekId, #[SensitiveParameter] string $blobB64, array $aad): string
     {
         $ct = base64_decode($blobB64, true);
         if ($ct === false || $ct === '') {
@@ -76,7 +95,7 @@ final class GcpKms implements Kms
         if ($name !== '') {
             $args['name'] = $name;
         }
-        $result = call_user_func([$this->client, 'decrypt'], $args);
+        $result = ($this->decrypt)($args);
         $pt = self::resultField($result, 'plaintext');
         if (!is_string($pt)) {
             throw new RuntimeException('GCP KMS: plaintext kosong pada respons decrypt');

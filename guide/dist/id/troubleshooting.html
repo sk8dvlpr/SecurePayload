@@ -40,7 +40,7 @@
         <button type="button" data-theme-set="dark">Gelap</button>
         <button type="button" data-theme-set="auto">Otomatis</button>
       </div>
-      <span class="badge">v3.2.0</span>
+      <span class="badge">v4.0.0</span>
       <a class="top-link" href="https://github.com/sk8dvlpr/SecurePayload" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -123,7 +123,7 @@
 <details class="acc"><summary>Response selalu HMAC?</summary><div class="acc-body"><p>Tidak. Response mengikuti <code>signAlg</code> (HMAC, Ed25519 server, atau hybrid).</p></div></details>
 <details class="acc"><summary>Default replayTtl / clockSkew?</summary><div class="acc-body"><p>120 dan 60 detik.</p></div></details>
 <details class="acc"><summary>X-Canonical-Request untuk verify?</summary><div class="acc-body"><p>Tidak. Hanya debug.</p></div></details>
-<details class="acc"><summary>Upgrade v3 → v4?</summary><div class="acc-body"><p>Samakan <code>version</code> di kedua sisi; lihat CHANGELOG untuk wire multipart.</p></div></details>
+<details class="acc"><summary>Upgrade v3/v4 → v5?</summary><div class="acc-body"><p>Samakan <code>version</code> di kedua sisi. Default kini <code>'5'</code>; server v5 dapat menerima v4 sementara via <code>allowLegacyV4</code>, dan v3 tetap eksplisit. Lihat CHANGELOG.</p></div></details>
 <details class="acc"><summary>Debug aman?</summary><div class="acc-body"><p>CLI <code>debug:verify</code> dan <code>test:roundtrip</code> — jangan cetak secret.</p></div></details>
 <details class="acc"><summary>Hybrid tanpa pqSigner?</summary><div class="acc-body"><p>Gagal. Sediakan implementasi dari aplikasi.</p></div></details>
 <details class="acc"><summary>File kecil vs stream?</summary><div class="acc-body"><p>In-memory ≈ ≤10MB; streaming untuk file besar.</p></div></details>

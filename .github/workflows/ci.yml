@@ -6,18 +6,29 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        php: ['8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
+    continue-on-error: ${{ matrix.experimental == true }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5', '8.6']
+        include:
+          # PHP nightly (versi dev berikutnya) — informasi, tidak blocking
+          - php: 'nightly'
+            experimental: true
     steps:
-      - uses: actions/checkout@v4
+      # action-pinned: https://github.com/actions/checkout (tag v4, lightweight)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        # action-pinned: https://github.com/shivammathur/setup-php (tag v2, annotated → dereferenced sha)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
           php-version: ${{ matrix.php }}
           extensions: sodium, curl, json, mbstring
@@ -34,22 +45,27 @@ jobs:
       - name: Static Analysis (PHPStan)
         run: vendor/bin/phpstan analyse -c phpstan.neon
       - name: Run tests
-        run: vendor/bin/phpunit
+        # error_reporting=32767 (E_ALL) + failOnDeprecation="true" di
+        # phpunit.xml.dist: deprecation dari kode yang diuji mem-fail test.
+        run: php -d error_reporting=32767 vendor/bin/phpunit
         env:
-          # Surface PHP 8.5 deprecations as failures when available
-          PHPUNIT_DEPRECATIONS: ${{ matrix.php == '8.5' && '1' || '0' }}
+          # Surface deprecations PHPUnit (tool-internal) pada PHP paling baru
+          PHPUNIT_DEPRECATIONS: ${{ (matrix.experimental == true || matrix.php == '8.5') && '1' || '0' }}
 
   packages:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         package: [laravel, symfony, ci4, slim, cli]
     steps:
-      - uses: actions/checkout@v4
+      # action-pinned: https://github.com/actions/checkout (tag v4)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        # action-pinned: https://github.com/shivammathur/setup-php (tag v2)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: sodium, curl, json, mbstring
           coverage: none
       - name: Sync composer.lock
@@ -68,12 +84,16 @@ jobs:
 
   node-sdk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      # action-pinned: https://github.com/actions/checkout (tag v4)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        # action-pinned: https://github.com/shivammathur/setup-php (tag v2)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: sodium, json
           coverage: none
       - name: Sync composer.lock
@@ -81,9 +101,10 @@ jobs:
       - name: Install PHP dependencies (interop)
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        # action-pinned: https://github.com/actions/setup-node (tag v7.1.0, lightweight)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: packages/node-sdk/package-lock.json
       - name: Install dependencies
@@ -98,17 +119,22 @@ jobs:
 
   go-sdk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      # action-pinned: https://github.com/actions/checkout (tag v4)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup Go
-        uses: actions/setup-go@v7
+        # action-pinned: https://github.com/actions/setup-go (tag v7.0.0, lightweight)
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.22'
+          go-version: '1.26.12'
           cache-dependency-path: packages/go-sdk/go.sum
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        # action-pinned: https://github.com/shivammathur/setup-php (tag v2)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: sodium, json
           coverage: none
       - name: Sync composer.lock
@@ -121,12 +147,16 @@ jobs:
 
   python-sdk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      # action-pinned: https://github.com/actions/checkout (tag v4)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        # action-pinned: https://github.com/shivammathur/setup-php (tag v2)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: sodium, json
           coverage: none
       - name: Sync composer.lock
@@ -134,7 +164,8 @@ jobs:
       - name: Install PHP dependencies (interop)
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Setup Python
-        uses: actions/setup-python@v7
+        # action-pinned: https://github.com/actions/setup-python (tag v7.1.0, lightweight)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.11'
       - name: Install Python SDK (with dev deps)

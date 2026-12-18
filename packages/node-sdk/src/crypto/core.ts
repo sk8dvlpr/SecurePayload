@@ -9,10 +9,51 @@ export const KDF_PURPOSE_SIGN_REQ = 'sp-sign-req';
 export const KDF_PURPOSE_AEAD_RESP = 'sp-aead-resp';
 export const KDF_PURPOSE_SIGN_RESP = 'sp-sign-resp';
 
-export function normalizePath(path: string): string {
-  if (path === '') return '/';
-  const prefixed = '/' + path.replace(/^\/+/, '');
-  return prefixed.length > 1 ? prefixed.replace(/\/+$/, '') : prefixed;
+/** rawurldecode byte-wise: decode valid %XX, leave malformed '%' literal, no '+' conversion. */
+function rawUrlDecode(path: string): string {
+  const bytes = Buffer.from(path, 'utf8');
+  const out: number[] = [];
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i]!;
+    if (b === 0x25 && i + 2 < bytes.length) {
+      const hi = hexVal(bytes[i + 1]!);
+      const lo = hexVal(bytes[i + 2]!);
+      if (hi >= 0 && lo >= 0) {
+        out.push((hi << 4) | lo);
+        i += 2;
+        continue;
+      }
+    }
+    out.push(b);
+  }
+  return Buffer.from(out).toString('utf8');
+}
+
+function hexVal(b: number): number {
+  if (b >= 0x30 && b <= 0x39) return b - 0x30;
+  if (b >= 0x41 && b <= 0x46) return b - 0x37;
+  if (b >= 0x61 && b <= 0x66) return b - 0x57;
+  return -1;
+}
+
+export function normalizePath(path: string, version = '5'): string {
+  if (version !== '5') {
+    if (path === '') return '/';
+    const prefixed = '/' + path.replace(/^\/+/, '');
+    return prefixed.length > 1 ? prefixed.replace(/\/+$/, '') : prefixed;
+  }
+  const decoded = rawUrlDecode(path);
+  if (decoded === '') return '/';
+  const stack: string[] = [];
+  for (const segment of decoded.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      if (stack.length > 0) stack.pop();
+    } else {
+      stack.push(segment);
+    }
+  }
+  return stack.length === 0 ? '/' : '/' + stack.join('/');
 }
 
 /**
@@ -46,8 +87,33 @@ export function respMessage(ver: string, reqNonceB64: string, respTs: string, re
   return ['resp-v' + ver, 'req-nonce=' + reqNonceB64, 'resp-ts=' + respTs, 'resp-nonce=' + respNonceB64, 'bd=sha256:' + digestB64, ''].join('\n');
 }
 
-export function buildRequestAeadAad(version: string, ts: string, boundHeaders: Record<string, string>): string {
+export function buildRequestAeadAad(
+  version: string,
+  ts: string,
+  boundHeaders: Record<string, string>,
+  clientId?: string | null,
+  keyId?: string | null,
+  method?: string | null,
+  path?: string | null,
+  qStr?: string | null,
+): string {
   const names = Object.keys(boundHeaders).sort();
+  if (version === '5') {
+    if (clientId == null || keyId == null || method == null || path == null || qStr == null) {
+      throw new Error('Parameter konteks AAD v5 wajib diisi');
+    }
+    const parts = [
+      'v5',
+      'ts=' + ts,
+      'client=' + clientId,
+      'key=' + keyId,
+      'm=' + method.toUpperCase(),
+      'p=' + path,
+      'q=' + qStr,
+    ];
+    for (const n of names) parts.push(`h:${n}=${boundHeaders[n]}`);
+    return parts.join('\n');
+  }
   const parts = ['v' + version, 'ts=' + ts];
   for (const n of names) parts.push(`h:${n}=${boundHeaders[n]}`);
   return parts.join('\n');
@@ -57,14 +123,33 @@ export function buildResponseAeadAad(version: string, reqNonceB64: string, respT
   return `resp-v${version}|req=${reqNonceB64}|ts=${respTs}`;
 }
 
-export function aeadNonceFrom(nonceB64: string, method: string, path: string, qStr: string): Uint8Array {
-  const seed = safeB64Decode(nonceB64) ?? Buffer.alloc(16, 0);
-  const msg = Buffer.concat([Buffer.from(String(method).toUpperCase() + '\n' + normalizePath(path) + '\n' + qStr + '\n'), seed]);
+/** Decode nonce ketat: Base64 standar kanonik dari tepat 16 byte. */
+export function decodeNonceStrict(nonceB64: string): Buffer | null {
+  if (typeof nonceB64 !== 'string') return null;
+  let decoded: Buffer;
+  try {
+    decoded = Buffer.from(nonceB64, 'base64');
+  } catch {
+    return null;
+  }
+  if (decoded.length !== 16) return null;
+  return decoded.toString('base64') === nonceB64 ? decoded : null;
+}
+
+export function aeadNonceFrom(nonceB64: string, method: string, path: string, qStr: string, version = '5'): Uint8Array {
+  const seed = decodeNonceStrict(nonceB64);
+  if (!seed) throw new Error('Format nonce tidak valid (harus base64 16 byte)');
+  const norm = normalizePath(path, version);
+  const prefix = version === '5'
+    ? 'v5\n' + String(method).toUpperCase() + '\n' + norm + '\n' + qStr + '\n'
+    : String(method).toUpperCase() + '\n' + norm + '\n' + qStr + '\n';
+  const msg = Buffer.concat([Buffer.from(prefix), seed]);
   return createHash('sha256').update(msg).digest().subarray(0, 24);
 }
 
 export function respAeadNonceFrom(respNonceB64: string, reqNonceB64: string): Uint8Array {
-  const seed = safeB64Decode(respNonceB64) ?? Buffer.alloc(16, 0);
+  const seed = decodeNonceStrict(respNonceB64);
+  if (!seed) throw new Error('Format nonce tidak valid (harus base64 16 byte)');
   const msg = Buffer.concat([Buffer.from('response\n' + reqNonceB64 + '\n'), seed]);
   return createHash('sha256').update(msg).digest().subarray(0, 24);
 }

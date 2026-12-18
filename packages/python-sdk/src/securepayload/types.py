@@ -12,6 +12,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
+from .errors import BAD_REQUEST, SecurePayloadError
+
 # Mode keamanan protokol.
 Mode = Literal["hmac", "aead", "both"]
 # Algoritma tanda tangan; ditentukan config SERVER (anti-downgrade).
@@ -55,6 +57,14 @@ def _gen_nonce_b64() -> str:
     return base64.b64encode(os.urandom(16)).decode("ascii")
 
 
+def validate_version(version: object) -> None:
+    """Tolak versi selain string ``"3"`` secara fail-closed (SDK ini wire-v3)."""
+    if type(version) is not str or version != "3":
+        raise SecurePayloadError(
+            BAD_REQUEST, "Versi protokol tidak didukung (Python SDK hanya wire-v3)"
+        )
+
+
 @dataclass
 class Options:
     """Opsi SDK SecurePayload (client & server).
@@ -67,7 +77,7 @@ class Options:
 
     mode: Mode = "both"
     sign_alg: SignAlg = "hmac"
-    # SDK v1 menargetkan protocol v3; v4 menyusul di iterasi berikutnya.
+    # SDK v1 sengaja tetap wire-v3 (legacy); SDK Node/Go/RN menargetkan v5.
     version: str = "3"
 
     # Kredensial client (wajib untuk build_headers_and_body).
@@ -95,6 +105,9 @@ class Options:
     # Generator injektabel (untuk test/fixtures deterministik).
     nonce_generator: Callable[[], str] = _gen_nonce_b64
     resp_nonce_generator: Callable[[], str] = _gen_nonce_b64
+
+    def __post_init__(self) -> None:
+        validate_version(self.version)
 
 
 @dataclass

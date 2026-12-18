@@ -77,8 +77,11 @@ function sharedOverrides(vector = VEC) {
 
 describe('drift primitives: rn-core vs node-sdk core', () => {
   test('normalizePath', () => {
-    for (const input of ['', '/', '//', '/api/v1/resource', '/api/v1/', '///a///b///', 'api/v1']) {
-      expect(normalizePath(input)).toBe(nodeCore.normalizePath(input));
+    const inputs = ['', '/', '//', '/api/v1/resource', '/api/v1/', '///a///b///', 'api/v1', '/a/%2e%2e/b', '/api/user%2Fname', '/a/./b/../c', '/%ZZbad'];
+    for (const version of ['4', '5']) {
+      for (const input of inputs) {
+        expect(normalizePath(input, version)).toBe(nodeCore.normalizePath(input, version));
+      }
     }
   });
 
@@ -107,14 +110,18 @@ describe('drift primitives: rn-core vs node-sdk core', () => {
 
   test('buildRequestAeadAad', () => {
     const bound = { 'x-request-id': 'trace-abc-123' };
-    const aad = buildRequestAeadAad(VEC.version, String(VEC.ts), bound);
-    expect(aad).toBe(nodeCore.buildRequestAeadAad(VEC.version, String(VEC.ts), bound));
+    for (const version of ['4', '5']) {
+      const aad = buildRequestAeadAad(version, String(VEC.ts), bound, VEC.clientId, VEC.keyId, VEC.method, VEC.path, canonicalQuery(VEC.query));
+      expect(aad).toBe(nodeCore.buildRequestAeadAad(version, String(VEC.ts), bound, VEC.clientId, VEC.keyId, VEC.method, VEC.path, canonicalQuery(VEC.query)));
+    }
   });
 
   test('aeadNonceFrom / respAeadNonceFrom (byte-identik)', () => {
-    const reqRn = aeadNonceFrom(VEC.nonceB64, VEC.method, VEC.path, canonicalQuery(VEC.query));
-    const reqNode = nodeCore.aeadNonceFrom(VEC.nonceB64, VEC.method, VEC.path, canonicalQuery(VEC.query));
-    expect(toHex(reqRn)).toBe(toHex(reqNode));
+    for (const version of ['4', '5']) {
+      const reqRn = aeadNonceFrom(VEC.nonceB64, VEC.method, VEC.path, canonicalQuery(VEC.query), version);
+      const reqNode = nodeCore.aeadNonceFrom(VEC.nonceB64, VEC.method, VEC.path, canonicalQuery(VEC.query), version);
+      expect(toHex(reqRn)).toBe(toHex(reqNode));
+    }
 
     const respRn = respAeadNonceFrom(VEC.respNonceB64, VEC.nonceB64);
     const respNode = nodeCore.respAeadNonceFrom(VEC.respNonceB64, VEC.nonceB64);
@@ -171,115 +178,119 @@ describe('drift wire: rn client vs node-sdk client (header & body byte-identik)'
   ];
 
   for (const [label, cfg] of cases) {
-    for (const url of urls) {
-      test(`${label} ${url}`, async () => {
-        const overrides = sharedOverrides();
+    for (const version of ['4', '5']) {
+      for (const url of urls) {
+        test(`${label} v${version} ${url}`, async () => {
+          const overrides = sharedOverrides();
 
-        const node = new SecurePayloadNode({
-          ...overrides,
-          mode: cfg.mode,
-          signAlg: cfg.signAlg ?? 'hmac',
-          version: VEC.version,
-          deriveKeys: Boolean(cfg.deriveKeys),
-          bindHeaders: cfg.bindHeaders ?? [],
+          const node = new SecurePayloadNode({
+            ...overrides,
+            mode: cfg.mode,
+            signAlg: cfg.signAlg ?? 'hmac',
+            version,
+            deriveKeys: Boolean(cfg.deriveKeys),
+            bindHeaders: cfg.bindHeaders ?? [],
+          });
+          const rn = new SecurePayloadClient({
+            ...overrides,
+            mode: cfg.mode,
+            signAlg: cfg.signAlg ?? 'hmac',
+            version,
+            deriveKeys: Boolean(cfg.deriveKeys),
+            bindHeaders: cfg.bindHeaders ?? [],
+          });
+
+          const [nodeHeaders, nodeBody] = await node.buildHeadersAndBody(url, VEC.method, VEC.payload, cfg.extraHeaders ?? {});
+          const [rnHeaders, rnBody] = await rn.buildHeadersAndBody(url, VEC.method, VEC.payload, cfg.extraHeaders ?? {});
+
+          // Byte-identik: header map sama persis, body string sama persis.
+          expect(JSON.stringify(rnHeaders)).toBe(JSON.stringify(nodeHeaders));
+          expect(rnBody).toBe(nodeBody);
+          if (cfg.mode !== 'hmac') expect(rnHeaders['X-AEAD-Algorithm']).toBe(AEAD_ALG);
+          if (cfg.signAlg === 'ed25519') expect(rnHeaders['X-Signature-Algorithm']).toBe(ED25519_ALG);
         });
-        const rn = new SecurePayloadClient({
-          ...overrides,
-          mode: cfg.mode,
-          signAlg: cfg.signAlg ?? 'hmac',
-          version: VEC.version,
-          deriveKeys: Boolean(cfg.deriveKeys),
-          bindHeaders: cfg.bindHeaders ?? [],
-        });
-
-        const [nodeHeaders, nodeBody] = await node.buildHeadersAndBody(url, VEC.method, VEC.payload, cfg.extraHeaders ?? {});
-        const [rnHeaders, rnBody] = await rn.buildHeadersAndBody(url, VEC.method, VEC.payload, cfg.extraHeaders ?? {});
-
-        // Byte-identik: header map sama persis, body string sama persis.
-        expect(JSON.stringify(rnHeaders)).toBe(JSON.stringify(nodeHeaders));
-        expect(rnBody).toBe(nodeBody);
-        if (cfg.mode !== 'hmac') expect(rnHeaders['X-AEAD-Algorithm']).toBe(AEAD_ALG);
-        if (cfg.signAlg === 'ed25519') expect(rnHeaders['X-Signature-Algorithm']).toBe(ED25519_ALG);
-      });
+      }
     }
   }
 });
 
+
 describe('drift verifyResponse: rn vs node-sdk', () => {
-  test('hasil verifikasi response identik (ok/mode/bodyPlain/json)', async () => {
-    // Bangun response "server" dengan node-sdk (sisi server lengkap ada di sana).
-    const server = new SecurePayloadNode({
-      ...sharedOverrides(),
-      mode: 'both',
-      signAlg: 'hmac',
-      version: VEC.version,
-      deriveKeys: false,
+  for (const version of ['4', '5']) {
+    test(`hasil verifikasi response identik (v${version})`, async () => {
+      const server = new SecurePayloadNode({
+        ...sharedOverrides(),
+        mode: 'both',
+        signAlg: 'hmac',
+        version,
+        deriveKeys: false,
+      });
+      const requestHeaders: Record<string, string> = { 'X-Nonce': VEC.nonceB64 };
+      const [respHeaders, respBody] = await server.buildResponse(requestHeaders, { status: 'ok', data: [1, 2, 3] });
+
+      const nodeVerify = server.verifyResponse(respHeaders, respBody, VEC.nonceB64);
+      const rnClient = new SecurePayloadClient({
+        mode: 'both',
+        signAlg: 'hmac',
+        version,
+        deriveKeys: false,
+        hmacSecretRaw: VEC.hmacSecret,
+        aeadKeyB64: VEC.aeadKeyB64,
+        clock: () => VEC.respTs,
+      });
+      const rnVerify = rnClient.verifyResponse(respHeaders, respBody, VEC.nonceB64);
+
+      expect(rnVerify.ok).toBe(true);
+      expect(rnVerify.ok).toBe(nodeVerify.ok);
+      expect(rnVerify.mode).toBe(nodeVerify.mode);
+      expect(rnVerify.bodyPlain).toBe(nodeVerify.bodyPlain);
+      expect(JSON.stringify(rnVerify.json)).toBe(JSON.stringify(nodeVerify.json));
     });
-    const requestHeaders: Record<string, string> = { 'X-Nonce': VEC.nonceB64 };
-    const [respHeaders, respBody] = await server.buildResponse(requestHeaders, { status: 'ok', data: [1, 2, 3] });
 
-    const nodeVerify = server.verifyResponse(respHeaders, respBody, VEC.nonceB64);
-    const rnClient = new SecurePayloadClient({
-      mode: 'both',
-      signAlg: 'hmac',
-      version: VEC.version,
-      deriveKeys: false,
-      hmacSecretRaw: VEC.hmacSecret,
-      aeadKeyB64: VEC.aeadKeyB64,
-      clock: () => VEC.respTs,
+    test(`response AEAD-only: plaintext hasil dekripsi identik (v${version})`, async () => {
+      const server = new SecurePayloadNode({
+        ...sharedOverrides(),
+        mode: 'aead',
+        signAlg: 'hmac',
+        version,
+        deriveKeys: true,
+      });
+      const [respHeaders, respBody] = await server.buildResponse({ 'X-Nonce': VEC.nonceB64 }, { nested: { ok: true } });
+
+      const rnClient = new SecurePayloadClient({
+        mode: 'aead',
+        version,
+        deriveKeys: true,
+        aeadKeyB64: VEC.aeadKeyB64,
+        clock: () => VEC.respTs,
+      });
+      const rnVerify = rnClient.verifyResponseOrThrow(respHeaders, respBody, VEC.nonceB64);
+      expect(rnVerify.mode).toBe('AEAD');
+      expect(rnVerify.bodyPlain).toBe('{"nested":{"ok":true}}');
     });
-    const rnVerify = rnClient.verifyResponse(respHeaders, respBody, VEC.nonceB64);
 
-    expect(rnVerify.ok).toBe(true);
-    expect(rnVerify.ok).toBe(nodeVerify.ok);
-    expect(rnVerify.mode).toBe(nodeVerify.mode);
-    expect(rnVerify.bodyPlain).toBe(nodeVerify.bodyPlain);
-    expect(JSON.stringify(rnVerify.json)).toBe(JSON.stringify(nodeVerify.json));
-  });
+    test(`signature HMAC salah -> status & pesan identik dengan node-sdk (v${version})`, async () => {
+      const server = new SecurePayloadNode({
+        ...sharedOverrides(),
+        mode: 'hmac',
+        signAlg: 'hmac',
+        version,
+      });
+      const [respHeaders, respBody] = await server.buildResponse({ 'X-Nonce': VEC.nonceB64 }, { status: 'ok' });
+      const tampered = { ...respHeaders, 'X-Resp-Signature': respHeaders['X-Resp-Signature'].slice(0, -4) + 'AAAA' };
 
-  test('response AEAD-only: plaintext hasil dekripsi identik', async () => {
-    const server = new SecurePayloadNode({
-      ...sharedOverrides(),
-      mode: 'aead',
-      signAlg: 'hmac',
-      version: VEC.version,
-      deriveKeys: true,
+      const nodeVerify = server.verifyResponse(tampered, respBody, VEC.nonceB64);
+      const rnVerify = new SecurePayloadClient({
+        mode: 'hmac',
+        version,
+        hmacSecretRaw: VEC.hmacSecret,
+        clock: () => VEC.respTs,
+      }).verifyResponse(tampered, respBody, VEC.nonceB64);
+
+      expect(rnVerify.ok).toBe(false);
+      expect(rnVerify.ok).toBe(nodeVerify.ok);
+      expect(rnVerify.status).toBe(nodeVerify.status);
+      expect(rnVerify.error).toBe(nodeVerify.error);
     });
-    const [respHeaders, respBody] = await server.buildResponse({ 'X-Nonce': VEC.nonceB64 }, { nested: { ok: true } });
-
-    const rnClient = new SecurePayloadClient({
-      mode: 'aead',
-      version: VEC.version,
-      deriveKeys: true,
-      aeadKeyB64: VEC.aeadKeyB64,
-      clock: () => VEC.respTs,
-    });
-    const rnVerify = rnClient.verifyResponseOrThrow(respHeaders, respBody, VEC.nonceB64);
-    expect(rnVerify.mode).toBe('AEAD');
-    expect(rnVerify.bodyPlain).toBe('{"nested":{"ok":true}}');
-  });
-
-  test('signature HMAC salah → status & pesan identik dengan node-sdk', async () => {
-    const server = new SecurePayloadNode({
-      ...sharedOverrides(),
-      mode: 'hmac',
-      signAlg: 'hmac',
-      version: VEC.version,
-    });
-    const [respHeaders, respBody] = await server.buildResponse({ 'X-Nonce': VEC.nonceB64 }, { status: 'ok' });
-    const tampered = { ...respHeaders, 'X-Resp-Signature': respHeaders['X-Resp-Signature'].slice(0, -4) + 'AAAA' };
-
-    const nodeVerify = server.verifyResponse(tampered, respBody, VEC.nonceB64);
-    const rnVerify = new SecurePayloadClient({
-      mode: 'hmac',
-      version: VEC.version,
-      hmacSecretRaw: VEC.hmacSecret,
-      clock: () => VEC.respTs,
-    }).verifyResponse(tampered, respBody, VEC.nonceB64);
-
-    expect(rnVerify.ok).toBe(false);
-    expect(rnVerify.ok).toBe(nodeVerify.ok);
-    expect(rnVerify.status).toBe(nodeVerify.status);
-    expect(rnVerify.error).toBe(nodeVerify.error);
-  });
+  }
 });

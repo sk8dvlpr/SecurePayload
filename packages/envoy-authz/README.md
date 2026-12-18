@@ -3,7 +3,7 @@
 Service kecil berbasis Go yang membungkus verifier dari
 [`packages/go-sdk`](../go-sdk) sebagai [Envoy ext_authz](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/ext_authz_filter)
 (HTTP check) service. **Tidak ada kripto baru** — seluruh verifikasi tanda
-tangan/digest/AEAD didelegasikan ke go-sdk yang sudah lulus conformance v3,
+tangan/digest/AEAD didelegasikan ke go-sdk yang sudah lulus conformance v3/v5,
 sehingga paritas kripto dengan aplikasi backend tercapai sejak hari pertama.
 
 ## Arsitektur

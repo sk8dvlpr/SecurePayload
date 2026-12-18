@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace SecurePayload\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use InvalidArgumentException;
 use Psr\SimpleCache\CacheInterface;
 use SecurePayload\ReplayStore\Psr16ReplayStore;
 use SecurePayload\SecurePayload;
@@ -151,14 +152,16 @@ final class Psr16ReplayStoreTest extends TestCase
     {
         return new SecurePayload([
             'mode' => 'hmac',
-            'replayStore' => new Psr16ReplayStore($cache),
+            'replayStore' => new Psr16ReplayStore($cache, method_exists($cache, 'add')),
             'keyLoader' => fn($c, $k) => ['hmacSecret' => self::HMAC_32, 'aeadKeyB64' => null],
         ]);
     }
 
     public function testInvokeReturnsTrueOnceThenFalse(): void
     {
-        $store = new Psr16ReplayStore($this->plainCache());
+        // With requireAtomic=true (default now), plain cache without add() will throw.
+        // Test explicitly uses requireAtomic=false to keep legacy best-effort behavior.
+        $store = new Psr16ReplayStore($this->plainCache(), false);
         $this->assertTrue($store('sp_key_abc', 120), 'Nonce pertama harus dianggap baru.');
         $this->assertFalse($store('sp_key_abc', 120), 'Nonce yang sama harus ditolak sebagai replay.');
     }
@@ -171,10 +174,73 @@ final class Psr16ReplayStoreTest extends TestCase
         $this->assertFalse($store('sp_atomic_1', 60));
     }
 
+    public function testDefaultRequireAtomicTrue(): void
+    {
+        // Baru: default requireAtomic=true harus melempar exception pada cache tanpa add().
+        $this->expectException(InvalidArgumentException::class);
+        new Psr16ReplayStore($this->plainCache()); // tanpa argumen kedua → default true, plain cache tanpa add()
+    }
+
+    public function testExplicitFalseAllowsLegacyBestEffort(): void
+    {
+        // Explicit opt-out: requireAtomic=false mengizinkan cache tanpa add() (best-effort).
+        $store = new Psr16ReplayStore($this->plainCache(), false);
+        $this->assertFalse($store->isAtomic(), 'Dengan requireAtomic=false, isAtomic harus false.');
+        $this->assertTrue($store('sp_legacy_1', 60), 'Legacy best-effort: nonce pertama lolos.');
+        $this->assertFalse($store('sp_legacy_1', 60), 'Legacy best-effort: nonce duplikat tolak.');
+    }
+
     public function testBestEffortPathDetectedForPlainCache(): void
     {
-        $store = new Psr16ReplayStore($this->plainCache());
-        $this->assertFalse($store->isAtomic(), 'Cache PSR-16 murni memakai jalur best-effort.');
+        $store = new Psr16ReplayStore($this->plainCache(), false);
+        $this->assertFalse($store->isAtomic(), 'Cache PSR-16 murni memakai jalur best-effort (dengan requireAtomic=false).');
+    }
+
+    public function testMagicCallAddRejectedWhenRequireAtomicTrue(): void
+    {
+        $cache = new class implements CacheInterface {
+            /** @param array<int,mixed> $arguments */
+            public function __call(string $name, array $arguments): mixed
+            {
+                return $name === 'add' ? true : null;
+            }
+            public function get(string $key, mixed $default = null): mixed
+            {
+                return $default;
+            }
+            public function set(string $key, mixed $value, null|int|\DateInterval $ttl = null): bool
+            {
+                return true;
+            }
+            public function delete(string $key): bool
+            {
+                return true;
+            }
+            public function clear(): bool
+            {
+                return true;
+            }
+            /** @return iterable<string,mixed> */
+            public function getMultiple(iterable $keys, mixed $default = null): iterable
+            {
+                return [];
+            }
+            public function setMultiple(iterable $values, null|int|\DateInterval $ttl = null): bool
+            {
+                return true;
+            }
+            public function deleteMultiple(iterable $keys): bool
+            {
+                return true;
+            }
+            public function has(string $key): bool
+            {
+                return false;
+            }
+        };
+
+        $this->expectException(InvalidArgumentException::class);
+        new Psr16ReplayStore($cache);
     }
 
     public function testReplayDetectedAcrossInstancesPlainCache(): void

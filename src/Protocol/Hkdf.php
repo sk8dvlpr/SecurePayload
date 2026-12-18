@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SecurePayload\Protocol;
 
+use SensitiveParameter;
+
 use SecurePayload\Exceptions\SecurePayloadException;
 
 /**
@@ -25,10 +27,13 @@ final class Hkdf
      * @return string Subkey biner sepanjang $len byte.
      * @throws SecurePayloadException Jika master kosong atau derivasi gagal.
      */
-    public static function deriveKey(string $master, string $purpose, int $len = 32): string
+    public static function deriveKey(#[SensitiveParameter] string $master, string $purpose, int $len = 32): string
     {
         if ($master === '') {
             throw new SecurePayloadException('Master key kosong untuk derivasi HKDF', SecurePayloadException::SERVER_ERROR);
+        }
+        if ($len < 1) {
+            throw new SecurePayloadException('Panjang derivasi HKDF harus >= 1', SecurePayloadException::BAD_REQUEST);
         }
         // hash_hkdf melempar ValueError untuk algoritma/panjang tidak valid;
         // dengan sha256 + $len wajar, hasilnya selalu string biner sepanjang $len.

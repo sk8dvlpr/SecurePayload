@@ -1,20 +1,22 @@
 /**
- * Conformance terhadap fixture protokol v3 (sumber kebenaran lintas SDK).
- * Fixture dibaca dari ../../docs/fixtures/v3 — path relatif naik 2 level.
+ * Conformance terhadap fixture protokol v3/v5 (sumber kebenaran lintas SDK).
  *
  * CATATAN: file test ini berjalan di Node (vitest) sehingga boleh memakai
- * node:fs untuk MEMBACA fixture. Runtime src/ tetap bebas node:* —
+ * node:fs untuk MEMBACA fixture. Runtime src/ tetap bebas node:* ??"
  * dibuktikan terpisah oleh guard.test.ts.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 import {
+  DEFAULT_VERSION,
   SecurePayloadClient,
   aeadNonceFrom,
   bodyDigestB64,
   buildRequestAeadAad,
+  buildResponseAeadAad,
   canonicalQuery,
   deriveSubkey,
   hmacMessage,
@@ -24,11 +26,20 @@ import {
 } from '../src/index';
 import { utf8ToBytes } from '../src/crypto';
 
-const fixturesRoot = path.resolve(process.cwd(), '../../docs/fixtures/v3');
-const keys = JSON.parse(readFileSync(path.join(fixturesRoot, 'keys/standard.json'), 'utf8')) as Record<string, string>;
+const fixturesBase = path.resolve(process.cwd(), '../../docs/fixtures');
+const keys = JSON.parse(readFileSync(path.join(fixturesBase, 'v3/keys/standard.json'), 'utf8')) as Record<string, string>;
+const VERSIONS = ['v3', 'v5'];
 
-function loadJson(relPath: string): any {
-  return JSON.parse(readFileSync(path.join(fixturesRoot, relPath), 'utf8'));
+function rootFor(version: string): string {
+  return path.join(fixturesBase, version);
+}
+
+function has(version: string, relPath: string): boolean {
+  return existsSync(path.join(rootFor(version), relPath));
+}
+
+function loadJson(version: string, relPath: string): any {
+  return JSON.parse(readFileSync(path.join(rootFor(version), relPath), 'utf8'));
 }
 
 function toHex(bytes: Uint8Array): string {
@@ -80,60 +91,95 @@ function makeRespVerifyClient(vector: any): SecurePayloadClient {
   });
 }
 
-describe('primitive vectors', () => {
+describe('default version', () => {
+  test('DEFAULT_VERSION is 5', () => {
+    expect(DEFAULT_VERSION).toBe('5');
+  });
+});
+
+describe.each(VERSIONS)('primitive vectors (%s)', (root) => {
+  const ver = root.slice(1);
+
   test('normalize-path', () => {
-    const vector = loadJson('primitive/normalize-path.json');
-    for (const c of vector.cases) expect(normalizePath(c.input)).toBe(c.expected);
+    if (!has(root, 'primitive/normalize-path.json')) return;
+    const vector = loadJson(root, 'primitive/normalize-path.json');
+    for (const c of vector.cases) expect(normalizePath(c.input, ver)).toBe(c.expected);
   });
 
   test('canonical-query', () => {
-    const vector = loadJson('primitive/canonical-query.json');
+    if (!has(root, 'primitive/canonical-query.json')) return;
+    const vector = loadJson(root, 'primitive/canonical-query.json');
     for (const c of vector.cases) {
-      // Fixture menyimpan map kosong sebagai [] — konversi balik ke object.
       const input = Array.isArray(c.input) ? {} : c.input;
       expect(canonicalQuery(input)).toBe(c.expected);
     }
   });
 
   test('body-digest', () => {
-    const vector = loadJson('primitive/body-digest.json');
+    if (!has(root, 'primitive/body-digest.json')) return;
+    const vector = loadJson(root, 'primitive/body-digest.json');
     expect(bodyDigestB64(vector.input.json)).toBe(vector.expected.digest_b64);
     expect(`sha256=${bodyDigestB64(vector.input.json)}`).toBe(vector.expected.header_value);
   });
 
   test('hmac-message & resp-message', () => {
-    const req = loadJson('primitive/hmac-message.json');
+    if (!has(root, 'primitive/hmac-message.json')) return;
+    const req = loadJson(root, 'primitive/hmac-message.json');
     expect(hmacMessage(req.input.version, req.input.clientId, req.input.keyId, req.input.timestamp, req.input.nonce_b64, req.input.method, req.input.path, canonicalQuery(req.input.query), req.input.body_digest_b64)).toBe(req.expected.message);
 
-    const res = loadJson('primitive/resp-message.json');
-    expect(respMessage(res.input.version, res.input.req_nonce_b64, res.input.resp_timestamp, res.input.resp_nonce_b64, res.input.body_digest_b64)).toBe(res.expected.message);
+    if (has(root, 'primitive/resp-message.json')) {
+      const res = loadJson(root, 'primitive/resp-message.json');
+      expect(respMessage(res.input.version, res.input.req_nonce_b64, res.input.resp_timestamp, res.input.resp_nonce_b64, res.input.body_digest_b64)).toBe(res.expected.message);
+    }
   });
 
   test('aead nonce derivation (request & response)', () => {
-    const nonceReq = loadJson('primitive/aead-nonce-request.json');
-    expect(toHex(aeadNonceFrom(nonceReq.input.nonce_b64, nonceReq.input.method, nonceReq.input.path, nonceReq.input.query_string))).toBe(nonceReq.expected.nonce_hex);
+    if (has(root, 'primitive/aead-nonce-request.json')) {
+      const nonceReq = loadJson(root, 'primitive/aead-nonce-request.json');
+      expect(toHex(aeadNonceFrom(nonceReq.input.nonce_b64, nonceReq.input.method, nonceReq.input.path, nonceReq.input.query_string, ver))).toBe(nonceReq.expected.nonce_hex);
+    }
 
-    const nonceResp = loadJson('primitive/resp-aead-nonce.json');
-    expect(toHex(respAeadNonceFrom(nonceResp.input.resp_nonce_b64, nonceResp.input.req_nonce_b64))).toBe(nonceResp.expected.nonce_hex);
+    if (has(root, 'primitive/resp-aead-nonce.json')) {
+      const nonceResp = loadJson(root, 'primitive/resp-aead-nonce.json');
+      expect(toHex(respAeadNonceFrom(nonceResp.input.resp_nonce_b64, nonceResp.input.req_nonce_b64))).toBe(nonceResp.expected.nonce_hex);
+    }
   });
 
   test('aead-aad-request', () => {
-    const vector = loadJson('primitive/aead-aad-request.json');
-    expect(buildRequestAeadAad(vector.input.version, vector.input.timestamp, vector.input.bound_headers)).toBe(vector.expected.aad);
+    if (!has(root, 'primitive/aead-aad-request.json')) return;
+    const vector = loadJson(root, 'primitive/aead-aad-request.json');
+    expect(buildRequestAeadAad(
+      vector.input.version,
+      vector.input.timestamp,
+      vector.input.bound_headers,
+      vector.input.client_id,
+      vector.input.key_id,
+      vector.input.method,
+      vector.input.path,
+      vector.input.query_string,
+    )).toBe(vector.expected.aad);
+
+    if (has(root, 'primitive/resp-aead-aad.json')) {
+      const respAad = loadJson(root, 'primitive/resp-aead-aad.json');
+      expect(buildResponseAeadAad(respAad.input.version, respAad.input.req_nonce_b64, respAad.input.resp_timestamp)).toBe(respAad.expected.aad);
+    }
   });
 
   test('hkdf-derive', () => {
-    const vector = loadJson('primitive/hkdf-derive.json');
+    if (!has(root, 'primitive/hkdf-derive.json')) return;
+    const vector = loadJson(root, 'primitive/hkdf-derive.json');
     for (const c of vector.cases) {
-      const out = deriveSubkey(utf8ToBytes(c.master), c.purpose.split('|')[0], '3', true);
+      const [purpose, suffix] = String(c.purpose).split('|');
+      const useVer = suffix ? suffix.replace(/^v/, '') : ver;
+      const out = deriveSubkey(utf8ToBytes(c.master), purpose, useVer, true);
       expect(toHex(out)).toBe(c.expected_hex);
     }
   });
 });
 
-describe('wire conformance (client-side build)', () => {
-  test.each(wireFileNames())('%s', async (file: string) => {
-    const vector = loadJson(`wire/${file}`);
+describe.each(VERSIONS)('wire conformance (client-side build, %s)', (root) => {
+  test.each(wireFileNames(root))('%s', async (file: string) => {
+    const vector = loadJson(root, `wire/${file}`);
     const client = makeClient(vector);
 
     const [headers, body] = await client.buildHeadersAndBody(makeUrl(vector.request), vector.request.method, vector.request.payload, extraHeaders(vector.request.extra_headers));
@@ -142,9 +188,9 @@ describe('wire conformance (client-side build)', () => {
   });
 });
 
-describe('response verification against fixture responses', () => {
-  test.each(wireFilesWithResponse())('%s', (file: string) => {
-    const vector = loadJson(`wire/${file}`);
+describe.each(VERSIONS)('response verification against fixture responses (%s)', (root) => {
+  test.each(wireFilesWithResponse(root))('%s', (file: string) => {
+    const vector = loadJson(root, `wire/${file}`);
     const expected = vector.expected.response;
     const client = makeRespVerifyClient(vector);
 
@@ -157,7 +203,7 @@ describe('response verification against fixture responses', () => {
 });
 
 describe('negative paths (tamper detection)', () => {
-  const base = loadJson('wire/roundtrip-both-hmac-v3.json');
+  const base = loadJson('v3', 'wire/roundtrip-both-hmac-v3.json');
   const client = makeRespVerifyClient(base);
   const respHeaders = () => ({ ...base.expected.response.headers });
   const respBody = base.expected.response.body;
@@ -196,7 +242,6 @@ describe('negative paths (tamper detection)', () => {
   });
 
   test('timestamp response kadaluarsa ditolak (401)', () => {
-    // Jam klien digeser jauh ke depan dari X-Resp-Timestamp fixture → di luar replayTtl+clockSkew.
     const futureFixed = { ...base.fixed, resp_timestamp: base.fixed.resp_timestamp + 10_000 };
     const staleClockClient = makeRespVerifyClient({ ...base, fixed: futureFixed });
     const r = staleClockClient.verifyResponse(respHeaders(), respBody, reqNonce);
@@ -216,15 +261,56 @@ describe('negative paths (tamper detection)', () => {
   });
 });
 
+describe('raw path AEAD nonce (single normalize)', () => {
+  const nonceB64 = Buffer.from('nonce12345678901').toString('base64');
+  const rawPath = '/a/%252e%252e/b';
+  const qStr = 'a=1';
+  const norm = normalizePath(rawPath, '5');
+  const seed = Buffer.from(nonceB64, 'base64');
+  const expected = createHash('sha256')
+    .update(Buffer.concat([Buffer.from(`v5\nPOST\n${norm}\n${qStr}\n`, 'utf8'), seed]))
+    .digest()
+    .subarray(0, 24);
+
+  test('aeadNonceFrom menormalisasi raw path tepat sekali', () => {
+    expect(norm).toBe('/a/%2e%2e/b');
+    expect(normalizePath(norm, '5')).toBe('/b');
+    const got = Buffer.from(aeadNonceFrom(nonceB64, 'POST', rawPath, qStr, '5'));
+    expect(got.equals(expected)).toBe(true);
+    const doubleNorm = Buffer.from(aeadNonceFrom(nonceB64, 'POST', norm, qStr, '5'));
+    expect(doubleNorm.equals(expected)).toBe(false);
+  });
+
+  test('client memakai raw path untuk nonce AEAD v5', async () => {
+    const client = new SecurePayloadClient({
+      mode: 'aead',
+      version: '5',
+      clientId: 'c1',
+      keyId: 'k1',
+      aeadKeyB64: Buffer.alloc(32, 7).toString('base64'),
+      clock: () => 1_700_000_000,
+      nonceGenerator: () => nonceB64,
+    });
+
+    const [headers] = await client.buildHeadersAndBody(
+      `https://example.test${rawPath}?${qStr}`,
+      'POST',
+      { amount: 100 },
+    );
+    expect(headers['X-AEAD-Nonce']).toBe(expected.toString('base64'));
+    expect(Buffer.from(headers['X-Canonical-Request'], 'base64').toString('utf8')).toBe(`POST\n${norm}\n${qStr}`);
+  });
+});
+
 // --- helper pembaca direktori (fungsi terpisah agar hoisting vitest aman) ---
-function wireFileNames(): string[] {
-  return readdirSync(path.join(fixturesRoot, 'wire')).filter((f) => f.endsWith('.json')).sort();
+function wireFileNames(root: string): string[] {
+  return readdirSync(path.join(rootFor(root), 'wire')).filter((f) => f.endsWith('.json')).sort();
 }
 
-function wireFilesWithResponse(): string[] {
-  return wireFileNames().filter((f) => {
+function wireFilesWithResponse(root: string): string[] {
+  return wireFileNames(root).filter((f) => {
     try {
-      return Boolean(loadJson(`wire/${f}`).expected.response);
+      return Boolean(loadJson(root, `wire/${f}`).expected.response);
     } catch {
       return false;
     }

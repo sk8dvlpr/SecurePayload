@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace SecurePayload;
 
+use SensitiveParameter;
+
 use SecurePayload\Client\RequestBuilder;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\File\FilePayloadService;
 use SecurePayload\File\FileStreamService;
 use SecurePayload\Http\CurlTransport;
+use SecurePayload\Http\HeaderGuard;
 use SecurePayload\Http\HttpTransportInterface;
 use SecurePayload\Internal\SecurePayloadConfig;
 use SecurePayload\Protocol\Aead;
@@ -86,7 +89,7 @@ final class SecurePayload
     public const AEAD_ALG = 'XCHACHA20-POLY1305-IETF';
     /** Marker header multipart file stream (protokol v4) */
     public const HX_MULTIPART = 'X-SP-Multipart';
-    public const DEFAULT_VERSION = '4';
+    public const DEFAULT_VERSION = '5';
 
     /**
      * Label `info` HKDF per-fungsi untuk derivasi subkey (opsi `deriveKeys`).
@@ -122,13 +125,13 @@ final class SecurePayload
     public const EVENT_FILE_WATERMARK_FAILED = 'file_watermark_failed';
     public const EVENT_PAYLOAD_SCHEMA_INVALID = 'payload_schema_invalid';
 
-    private SecurePayloadConfig $config;
-    private RequestBuilder $requestBuilder;
-    private RequestVerifier $requestVerifier;
-    private ResponseBuilder $responseBuilder;
-    private ResponseVerifier $responseVerifier;
-    private FilePayloadService $filePayloadService;
-    private FileStreamService $fileStreamService;
+    private readonly SecurePayloadConfig $config;
+    private readonly RequestBuilder $requestBuilder;
+    private readonly RequestVerifier $requestVerifier;
+    private readonly ResponseBuilder $responseBuilder;
+    private readonly ResponseVerifier $responseVerifier;
+    private readonly FilePayloadService $filePayloadService;
+    private readonly FileStreamService $fileStreamService;
 
     /**
      * Konstruktor SecurePayload
@@ -162,11 +165,12 @@ final class SecurePayload
      *   clock?: callable|null,
      *   nonceGenerator?: callable|null,
      *   respNonceGenerator?: callable|null,
-     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null
+     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null,
+     *   allowLegacyV4?: bool
      * } $opts
      * @throws SecurePayloadException Jika konfigurasi tidak valid
      */
-    public function __construct(array $opts = [])
+    public function __construct(#[SensitiveParameter] array $opts = [])
     {
         $this->config = SecurePayloadConfig::fromOptions($opts);
         $replayGuard = new ReplayGuard($this->config);
@@ -181,6 +185,7 @@ final class SecurePayload
     /**
      * Membangun Header Keamanan dan Body Request (Client-Side).
      *
+     * @param array<string,mixed>  $payload      Data payload yang akan dikirim.
      * @param array<string,string> $extraHeaders Header tambahan yang ikut dikirim.
      *
      * @return array{0: array<string,string>, 1: string} Tuple [Headers array, Body string]
@@ -236,19 +241,24 @@ final class SecurePayload
     /**
      * Mengirim Request HTTP secara Sederhana (helper client).
      *
+     * @param array<string,mixed>  $payload      Data payload yang akan dikirim.
      * @param array<string,string> $extraHeaders Header tambahan jika diperlukan
      *
      * @return array{status:int, headers:array<string,string>, body:mixed, error:?string}
      */
     public function send(string $url, string $method, array $payload, array $extraHeaders = []): array
     {
+        // Guard header keamanan via extraHeaders ditolak (NET-1) — jika tidak,
+        // merge berikutnya bisa menimpa material keamanan hasil RequestBuilder.
+        HeaderGuard::rejectReserved($extraHeaders);
         [$headers, $body] = $this->buildHeadersAndBody($url, $method, $payload, $extraHeaders);
-        return $this->executeHttp($url, $method, $body, array_merge($headers, $extraHeaders));
+        return $this->executeHttp($url, $method, $body, $headers);
     }
 
     /**
      * Membangun Payload Aman yang Berisi Lampiran File (Client-Side).
      *
+     * @param array<string,mixed>  $data         Field tambahan yang ikut dikirim.
      * @param array<string,string> $extraHeaders (Opsional) Header tambahan yang ikut dikirim.
      *
      * @return array{0: array<string,string>, 1: string}
@@ -263,22 +273,27 @@ final class SecurePayload
     /**
      * Mengirim File secara Aman (Client-Side).
      *
+     * @param array<string,mixed>  $data         Field tambahan yang ikut dikirim.
      * @param array<string,string> $extraHeaders (Opsional) Header tambahan curl
      *
      * @return array{status:int, headers:array<string,string>, body:mixed, error:?string}
      */
     public function sendFile(string $url, string $method, string $filePath, array $data = [], ?string $customFileName = null, array $extraHeaders = []): array
     {
+        // Guard header keamanan via extraHeaders ditolak (NET-1) — jika tidak,
+        // merge berikutnya bisa menimpa material keamanan hasil RequestBuilder.
+        HeaderGuard::rejectReserved($extraHeaders);
         [$headers, $body] = $this->buildFilePayload($url, $method, $filePath, $data, $customFileName, $extraHeaders);
-        return $this->executeHttp($url, $method, $body, array_merge($headers, $extraHeaders));
+        return $this->executeHttp($url, $method, $body, $headers);
     }
 
     /**
      * Verifikasi Request (Server-Side) - Aman, tanpa Exception.
      *
-     * @param array|string $query Query string atau array query
+     * @param array<string,string>   $headers Header request masuk.
+     * @param array<string,mixed>|string $query Query string atau array query
      *
-     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string, json?:mixed}
+     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string|null, json?:mixed}
      */
     public function verify(array $headers, string $rawBody, string $method, string $path, $query): array
     {
@@ -286,7 +301,7 @@ final class SecurePayload
             $data = $this->verifyOrThrow($headers, $rawBody, $method, $path, $query);
             return ['ok' => true] + $data;
         } catch (SecurePayloadException $e) {
-            return [
+            $result = [
                 'ok' => false,
                 'status' => $e->getCode() ?: SecurePayloadException::BAD_REQUEST,
                 'error' => $e->getMessage(),
@@ -295,13 +310,20 @@ final class SecurePayload
                 'bodyPlain' => '',
                 'json' => null,
             ];
+            // Opsi debugContext=false (SEC-05): kunci 'debug' dihilangkan agar
+            // konteks internal tidak diekspos pada respons verify.
+            if (!$this->config->getDebugContext()) {
+                unset($result['debug']);
+            }
+            return $result;
         }
     }
 
     /**
      * Verifikasi Request dengan Exception jika tidak valid.
      *
-     * @param array|string $query
+     * @param array<string,string>        $headers Header request masuk.
+     * @param array<string,mixed>|string $query   Query string atau array query
      *
      * @return array{mode:string, bodyPlain:string|null, json:mixed}
      * @throws SecurePayloadException Jika verifikasi gagal.
@@ -314,7 +336,9 @@ final class SecurePayload
     /**
      * Helper Verifikasi Sederhana (Deprecated Behavior Fixed).
      *
-     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string, json:mixed}
+     * @param array<string,string> $headers Header request masuk.
+     *
+     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string|null, json?:mixed}
      */
     public function verifySimple(array $headers, string $rawBody, string $method, string $path): array
     {
@@ -324,8 +348,9 @@ final class SecurePayload
     /**
      * Verifikasi Payload File di Sisi Server.
      *
-     * @param array<string,mixed> $constraints Opsi konfigurasi pembatasan file.
-     * @param array|string        $query       Query dari request server (jangan dari header klien).
+     * @param array<string,string>        $headers     Header request masuk.
+     * @param array<string,mixed>        $constraints Opsi konfigurasi pembatasan file.
+     * @param array<string,mixed>|string $query       Query dari request server (jangan dari header klien).
      *
      * @return array{
      *   ok: bool,
@@ -420,7 +445,7 @@ final class SecurePayload
      * @param array<string,string> $headers
      * @param array<string,mixed>|string $query
      * @param array<string,mixed> $constraints
-     * @return array{ok:bool,status?:int,error?:string,verify?:array<string,mixed>,file?:array<string,mixed>}
+     * @return array{ok:bool,status?:int,error?:string,verify?:array<string,mixed>,file?:array<string,mixed>|null}
      */
     public function verifyFileStreamMultipart(
         array $headers,
@@ -451,6 +476,7 @@ final class SecurePayload
         if (!is_array($manifest)) {
             return ['ok' => false, 'status' => 422, 'error' => 'Manifest JSON tidak valid setelah verify'];
         }
+        /** @var array<string,mixed> $manifest */
 
         $encTmp = tempnam(sys_get_temp_dir(), 'sp_enc_');
         if ($encTmp === false) {
@@ -473,7 +499,8 @@ final class SecurePayload
     /**
      * Membangun Response Aman (Server-Side).
      *
-     * @param array<mixed> $payload Data response.
+     * @param array<string,string> $requestHeaders Header request masuk.
+     * @param array<string,mixed> $payload        Data response.
      *
      * @return array{0: array<string,string>, 1: string} Tuple [Headers response, Body string]
      * @throws SecurePayloadException Jika kredensial/kunci tidak tersedia atau enkripsi gagal.
@@ -486,7 +513,9 @@ final class SecurePayload
     /**
      * Verifikasi Response Aman (Client-Side) — aman, tanpa Exception.
      *
-     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string, json?:mixed}
+     * @param array<string,string> $headers Header response masuk.
+     *
+     * @return array{ok:bool, status?:int, error?:string, debug?:array<string,mixed>, mode?:string, bodyPlain?:string|null, json?:mixed}
      */
     public function verifyResponse(array $headers, string $rawBody, string $reqNonceB64): array
     {
@@ -494,7 +523,7 @@ final class SecurePayload
             $data = $this->verifyResponseOrThrow($headers, $rawBody, $reqNonceB64);
             return ['ok' => true] + $data;
         } catch (SecurePayloadException $e) {
-            return [
+            $result = [
                 'ok' => false,
                 'status' => $e->getCode() ?: SecurePayloadException::BAD_REQUEST,
                 'error' => $e->getMessage(),
@@ -503,11 +532,19 @@ final class SecurePayload
                 'bodyPlain' => '',
                 'json' => null,
             ];
+            // Opsi debugContext=false (SEC-05): kunci 'debug' dihilangkan agar
+            // konteks internal tidak diekspos pada respons verifyResponse.
+            if (!$this->config->getDebugContext()) {
+                unset($result['debug']);
+            }
+            return $result;
         }
     }
 
     /**
      * Verifikasi Response dengan Exception jika tidak valid (Client-Side).
+     *
+     * @param array<string,string> $headers Header response masuk.
      *
      * @return array{mode:string, bodyPlain:string|null, json:mixed}
      * @throws SecurePayloadException Jika verifikasi gagal.
@@ -515,6 +552,27 @@ final class SecurePayload
     public function verifyResponseOrThrow(array $headers, string $rawBody, string $reqNonceB64): array
     {
         return $this->responseVerifier->verifyResponseOrThrow($headers, $rawBody, $reqNonceB64);
+    }
+
+    /**
+     * NET-4/5: Apakah filter header webhook aktif (default false = pass-through
+     * penuh). Getter terisolasi untuk WebhookVerifier yang menerima hanya facade.
+     */
+    public function isWebhookHeaderFilterEnabled(): bool
+    {
+        return $this->config->isWebhookHeaderFilterEnabled();
+    }
+
+    /**
+     * NET-4/5: Allowlist nama header (lowercase) yang diloloskan WebhookVerifier
+     * bila filter aktif: semua header HX_* protokol + header terikat AAD
+     * (bindHeaders) + Content-Type/Content-Length.
+     *
+     * @return list<string>
+     */
+    public function webhookHeaderAllowlist(): array
+    {
+        return $this->config->webhookHeaderAllowlist();
     }
 
     /**
@@ -528,9 +586,9 @@ final class SecurePayload
     }
 
     /** Normalisasi path URL. */
-    public static function normalizePath(string $path): string
+    public static function normalizePath(string $path, string $version = '5'): string
     {
-        return Canonical::normalizePath($path);
+        return Canonical::normalizePath($path, $version);
     }
 
     /**
@@ -555,9 +613,22 @@ final class SecurePayload
         return Digest::bodyDigestB64($body);
     }
 
-    public static function buildRequestAeadAad(string $version, string $ts, array $boundHeaders = []): string
-    {
-        return Aead::buildRequestAeadAad($version, $ts, $boundHeaders);
+    /**
+     * AAD untuk enkripsi REQUEST (publik untuk spesifikasi / conformance).
+     *
+     * @param array<string,string> $boundHeaders Header terikat AAD (nama => nilai).
+     */
+    public static function buildRequestAeadAad(
+        string $version,
+        string $ts,
+        array $boundHeaders = [],
+        ?string $clientId = null,
+        ?string $keyId = null,
+        ?string $method = null,
+        ?string $path = null,
+        ?string $qStr = null,
+    ): string {
+        return Aead::buildRequestAeadAad($version, $ts, $boundHeaders, $clientId, $keyId, $method, $path, $qStr);
     }
 
     /**
@@ -571,17 +642,17 @@ final class SecurePayload
     /**
      * Turunkan AEAD Nonce 24-byte (XChaCha20) yang terikat dengan request context.
      */
-    public static function aeadNonceFrom(string $nonceB64, string $method, string $path, string $qStr): string
+    public static function aeadNonceFrom(string $nonceB64, string $method, string $path, string $qStr, string $version = '5'): string
     {
-        return Aead::aeadNonceFrom($nonceB64, $method, $path, $qStr);
+        return Aead::aeadNonceFrom($nonceB64, $method, $path, $qStr, $version);
     }
 
     /**
      * Buat Pesan Kanonik untuk HMAC.
      */
-    public static function hmacMessage(string $ver, string $clientId, string $keyId, string $ts, string $nonceB64, string $method, string $path, string $qStr, string $bodyDigestB64): string
+    public static function hmacMessage(string $ver, string $clientId, string $keyId, string $ts, string $nonceB64, string $method, string $path, string $qStr, string $bodyDigestB64, string $payloadEncoding = ''): string
     {
-        return Messages::hmacMessage($ver, $clientId, $keyId, $ts, $nonceB64, $method, $path, $qStr, $bodyDigestB64);
+        return Messages::hmacMessage($ver, $clientId, $keyId, $ts, $nonceB64, $method, $path, $qStr, $bodyDigestB64, $payloadEncoding);
     }
 
     /**

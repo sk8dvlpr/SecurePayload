@@ -24,7 +24,11 @@ func (c *Client) BuildHeadersAndBody(rawURL, method string, payload map[string]i
 	}
 
 	m := strings.ToUpper(method)
-	path := spcrypto.NormalizePath(parsed.Path)
+	rawPath := parsed.EscapedPath()
+	if rawPath == "" {
+		rawPath = "/"
+	}
+	path := spcrypto.NormalizePath(rawPath, c.opts.Version)
 	if path == "" {
 		path = "/"
 	}
@@ -42,7 +46,11 @@ func (c *Client) BuildHeadersAndBody(rawURL, method string, payload map[string]i
 	}
 	qStr := spcrypto.CanonicalQuery(qObj)
 	ts := fmt.Sprintf("%d", c.opts.Clock())
-	nonceB64 := c.opts.NonceGen()
+	nonceRaw := c.opts.NonceGen()
+	nonceB64, ok := spcrypto.CanonicalNonceB64(nonceRaw)
+	if !ok {
+		return nil, "", newError(StatusBadRequest, "Format nonce tidak valid (harus base64 16 byte)", nil)
+	}
 
 	headers := make(map[string]string, len(extraHeaders)+8)
 	for k, v := range extraHeaders {
@@ -67,8 +75,9 @@ func (c *Client) BuildHeadersAndBody(rawURL, method string, payload map[string]i
 			return nil, "", newError(StatusBadRequest, "AEAD key tidak valid", nil)
 		}
 		key := spcrypto.DeriveSubkey(rawKey, spcrypto.KDFPurposeAeadReq, c.opts.Version, c.opts.DeriveKeys)
-		nonce := spcrypto.AeadNonceFrom(nonceB64, m, path, qStr)
-		aad := []byte(spcrypto.BuildRequestAeadAad(c.opts.Version, ts, bound))
+		// AeadNonceFrom menormalisasi path; kirim raw path agar tidak double-normalize.
+		nonce := spcrypto.AeadNonceFrom(nonceB64, m, rawPath, qStr, c.opts.Version)
+		aad := []byte(spcrypto.BuildRequestAeadAad(c.opts.Version, ts, bound, c.opts.ClientID, c.opts.KeyID, m, path, qStr))
 		ct, err := spcrypto.EncryptAEAD(key, nonce, aad, []byte(plain))
 		if err != nil {
 			return nil, "", newError(StatusBadRequest, "Gagal enkripsi AEAD", nil)

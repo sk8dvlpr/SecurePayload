@@ -6,6 +6,7 @@ import (
 )
 
 // FiberVerify mengembalikan middleware Fiber yang memverifikasi request SecurePayload.
+// Path raw diambil dari URI().PathOriginal() (sebelum normalisasi/decode fasthttp).
 func FiberVerify(client *securepayload.Client) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		rawBody := c.Body()
@@ -13,7 +14,7 @@ func FiberVerify(client *securepayload.Client) fiber.Handler {
 		c.Request().Header.VisitAll(func(k, v []byte) {
 			headers[string(k)] = string(v)
 		})
-		path := string(c.Request().URI().Path())
+		path := string(c.Request().URI().PathOriginal())
 		if path == "" {
 			path = "/"
 		}
@@ -38,3 +39,4 @@ func FiberVerifyResult(c *fiber.Ctx) (securepayload.VerifyResult, bool) {
 	r, ok := v.(securepayload.VerifyResult)
 	return r, ok
 }
+

@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Instalasi · SecurePayload</title>
-  <meta name="description" content="Persyaratan PHP 8.0+, ext-sodium untuk AEAD, dan cara memasang lewat Composer." />
+  <meta name="description" content="Persyaratan PHP ^8.3 (runtime wajib terpatch ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1), ext-sodium untuk AEAD, dan cara memasang lewat Composer." />
   <meta name="sp-asset-base" content="../assets/" />
   <link rel="canonical" href="https://sk8dvlpr.github.io/securepayload/id/installation.html" />
   <link rel="alternate" hreflang="id" href="https://sk8dvlpr.github.io/securepayload/id/installation.html" />
   <link rel="alternate" hreflang="en" href="https://sk8dvlpr.github.io/securepayload/en/installation.html" />
   <link rel="alternate" hreflang="x-default" href="https://sk8dvlpr.github.io/securepayload/en/installation.html" />
   <meta property="og:title" content="Instalasi · SecurePayload" />
-  <meta property="og:description" content="Persyaratan PHP 8.0+, ext-sodium untuk AEAD, dan cara memasang lewat Composer." />
+  <meta property="og:description" content="Persyaratan PHP ^8.3 (runtime wajib terpatch ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1), ext-sodium untuk AEAD, dan cara memasang lewat Composer." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://sk8dvlpr.github.io/securepayload/id/installation.html" />
   <link rel="icon" href="../assets/logo/v4-a-shield-code-icon.svg" type="image/svg+xml" />
@@ -40,7 +40,7 @@
         <button type="button" data-theme-set="dark">Gelap</button>
         <button type="button" data-theme-set="auto">Otomatis</button>
       </div>
-      <span class="badge">v3.2.0</span>
+      <span class="badge">v4.0.0</span>
       <a class="top-link" href="https://github.com/sk8dvlpr/SecurePayload" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -117,7 +117,8 @@
 <p>Anda akan memasang library dan mengecek ekstensi yang dibutuhkan.</p>
 <h2 id="butuh">Kebutuhan</h2>
 <ul>
-  <li>PHP <strong>≥ 8.0</strong> (CI menguji 8.0–8.5)</li>
+  <li>PHP <strong>≥ 8.3</strong> (CI menguji 8.3–8.6 + nightly)</li>
+  <li>Runtime wajib terpatch <strong>≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1</strong></li>
   <li><code>ext-json</code>, <code>ext-hash</code></li>
   <li><code>ext-sodium</code> wajib untuk mode <code>aead</code>/<code>both</code> dan Ed25519</li>
   <li>Opsional: <code>ext-curl</code>, PSR-18, PSR-16, SDK KMS cloud</li>

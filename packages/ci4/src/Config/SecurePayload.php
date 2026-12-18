@@ -18,6 +18,7 @@ class SecurePayload extends BaseConfig
     public array $bindHeaders = [];
     public int $replayTtl = 120;
     public int $clockSkew = 60;
+    public bool $allowLegacyV4 = false;
 
     public string $serverKeyProvider = 'env';
     public string $keysTable = 'secure_keys';
@@ -47,6 +48,7 @@ class SecurePayload extends BaseConfig
             'bind_headers' => $this->bindHeaders,
             'replay_ttl' => $this->replayTtl,
             'clock_skew' => $this->clockSkew,
+            'allow_legacy_v4' => $this->allowLegacyV4,
             'server' => [
                 'key_provider' => $this->serverKeyProvider,
                 'db' => [

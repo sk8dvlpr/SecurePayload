@@ -51,9 +51,12 @@ final class EnvelopeCodec
      *
      * @throws SecurePayloadException Bila enkripsi gagal.
      */
-    public static function encryptStream($in, string $dek, string $aadFrame, int $chunkSize): array
+    public static function encryptStream($in, #[\SensitiveParameter] string $dek, string $aadFrame, int $chunkSize): array
     {
         self::ensureSodium();
+        if ($chunkSize < 1) {
+            throw new SecurePayloadException('Ukuran chunk harus >= 1', SecurePayloadException::BAD_REQUEST);
+        }
         try {
             [$state, $header] = sodium_crypto_secretstream_xchacha20poly1305_init_push($dek);
             // Akumulasi frame via array + implode: concat '.=' per frame memicu
@@ -116,7 +119,7 @@ final class EnvelopeCodec
      * @throws SecurePayloadException UNAUTHORIZED bila autentikasi frame gagal,
      *                                UNPROCESSABLE bila struktur blob rusak/truncated/appended.
      */
-    public static function decryptStream(string $blob, string $dek, string $aadFrame): string
+    public static function decryptStream(#[\SensitiveParameter] string $blob, #[\SensitiveParameter] string $dek, string $aadFrame): string
     {
         self::ensureSodium();
         $headerLen = SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES; // 24

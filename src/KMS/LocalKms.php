@@ -4,15 +4,16 @@ declare(strict_types=1);
 namespace SecurePayload\KMS;
 
 use RuntimeException;
+use Override;
+use SensitiveParameter;
 
 final class LocalKms implements Kms
 {
-    /** @var array<string,string> map kekId => raw 32-byte key */
-    private array $keks;
-
-    private function __construct(array $keksRawBytes)
+    /**
+     * @param array<string,string> $keks map kekId => raw 32-byte key
+     */
+    private function __construct(#[SensitiveParameter] private readonly array $keks)
     {
-        $this->keks = $keksRawBytes;
     }
 
     public static function fromEnv(): self
@@ -31,7 +32,11 @@ final class LocalKms implements Kms
         return new self($out);
     }
 
-    public function wrap(string $kekId, string $plaintext, array $aad): string
+    #[\Override]
+    /**
+     * @param array<string,mixed> $aad
+     */
+    public function wrap(string $kekId, #[SensitiveParameter] string $plaintext, array $aad): string
     {
         if (!extension_loaded('sodium')) throw new RuntimeException('libsodium extension required');
         $key = $this->keks[$kekId] ?? null;
@@ -40,11 +45,16 @@ final class LocalKms implements Kms
         $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
         ksort($aad);
         $aadStr = json_encode($aad, JSON_UNESCAPED_SLASHES);
+        if ($aadStr === false) throw new RuntimeException('Gagal encode AAD');
         $ct = sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($plaintext, $aadStr, $nonce, $key);
         return base64_encode($nonce . $ct);
     }
 
-    public function unwrap(string $kekId, string $blobB64, array $aad): string
+    #[\Override]
+    /**
+     * @param array<string,mixed> $aad
+     */
+    public function unwrap(string $kekId, #[SensitiveParameter] string $blobB64, array $aad): string
     {
         if (!extension_loaded('sodium')) throw new RuntimeException('libsodium extension required');
         $key = $this->keks[$kekId] ?? null;
@@ -57,6 +67,7 @@ final class LocalKms implements Kms
         $ct    = substr($raw, 24);
         ksort($aad);
         $aadStr = json_encode($aad, JSON_UNESCAPED_SLASHES);
+        if ($aadStr === false) throw new RuntimeException('Gagal encode AAD');
         $pt = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($ct, $aadStr, $nonce, $key);
         if ($pt === false) throw new RuntimeException('Unwrap failed (bad AAD or key)');
         return $pt;
