@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`sk8dvlpr/securepayload` is a framework-agnostic PHP 8.0+ library for securing S2S / client-server HTTP requests with HMAC-SHA256 or Ed25519 signing, XChaCha20-Poly1305 AEAD encryption, and anti-replay protection. Distributed via Packagist; no application/runtime — it's a library consumed by other apps.
+`sk8dvlpr/securepayload` is a framework-agnostic PHP 8.3+ library for securing S2S / client-server HTTP requests with HMAC-SHA256 or Ed25519 signing, XChaCha20-Poly1305 AEAD encryption, and anti-replay protection. Distributed via Packagist; no application/runtime — it's a library consumed by other apps.
 
-**Current release:** 3.2.1 | **Protocol version:** `4` (`SecurePayload::DEFAULT_VERSION`)
+**Current release:** 4.0.0 | **Protocol default:** `5` (`SecurePayload::DEFAULT_VERSION`)
 
 Note: source comments, docblocks, and exception messages are written in **Indonesian**. Match that language when editing existing code so the style stays consistent.
 
@@ -17,23 +17,23 @@ composer install                      # install dev deps (phpunit, phpstan)
 
 composer test                         # run full PHPUnit suite
 vendor/bin/phpunit                    # same
-vendor/bin/phpunit --testsuite Unit   # one suite: Unit | Integration | Security
+vendor/bin/phpunit --testsuite Unit   # one suite: Unit | Integration | Security | Conformance
 vendor/bin/phpunit tests/Unit/SecurePayloadTest.php          # single file
 vendor/bin/phpunit --filter testVerifyRejectsReplay          # single test by name
 
-composer stan                         # PHPStan level 5 on src/
+composer stan                         # PHPStan level max (9) on src/
 vendor/bin/phpstan analyse -c phpstan.neon
 
 find src -name "*.php" -print0 | xargs -0 -n1 php -l          # syntax lint (mirrors CI)
 ```
 
-CI (`.github/workflows/ci.yml`) runs validate → install → `php -l` → PHPStan → PHPUnit across PHP 8.0–8.3. `composer.json` pins `platform.php` to `8.0.28`, so locally-installed deps resolve against 8.0 even on a newer interpreter — keep new code 8.0-compatible.
+CI (`.github/workflows/ci.yml`) runs validate → sync lock → install → `php -l` → PHPStan → PHPUnit across PHP 8.3–8.6 + `nightly` (experimental). `composer.json` requires `php: ^8.3` and pins `platform.php` to `8.3.0`; runtime must be patched (PHP ≥8.3.38 / ≥8.4.29 / ≥8.5.14 / ≥8.6.1).
 
 Dev-only files (`tests/`, `examples/`, `.github/`, `phpunit.xml.dist`, `phpstan.neon`, `CLAUDE.md`, `docs/`) are excluded from the Composer dist via `.gitattributes` `export-ignore` — consumers get only `src/`.
 
 ## Roadmap
 
-Phases 1–18 complete (see CHANGELOG). **Phase 18 complete**: Go middleware, RFC 9421 bridge, wire v4 + multipart, hybrid PQ signing. Full roadmap: `docs/ROADMAP.md`.
+Phases 1–19 complete (see CHANGELOG). **Phase 19 complete:** protocol v5 (AAD context binding, path canonicalization, `allowLegacyV4`) + hardening M1 (F-04..F-07); 4.0.0. Full roadmap: `docs/ROADMAP.md`.
 
 ## Agent Skills
 
@@ -49,7 +49,7 @@ Phases 1–18 complete (see CHANGELOG). **Phase 18 complete**: Go middleware, RF
 
 ### Core protocol (facade + internal modules)
 
-`src/SecurePayload.php` is the **public facade** (~400 lines): `HX_*` / `EVENT_*` constants, constructor, and delegation to internal modules. Wire protocol v3 unchanged.
+`src/SecurePayload.php` is the **public facade** (~400 lines): `HX_*` / `EVENT_*` constants, constructor, and delegation to internal modules. Default wire protocol is v5; v4/v3 remain supported as legacy.
 
 ```mermaid
 flowchart TB
@@ -182,7 +182,7 @@ Both support `max_size`, `allowed_exts`, `block_dangerous`, `strict_mime` magic-
 
 - `declare(strict_types=1)` everywhere; classes are `final`.
 - Errors throw `SecurePayloadException` carrying an HTTP-style code (`BAD_REQUEST` 400, `UNAUTHORIZED` 401, `UNPROCESSABLE` 422, `SERVER_ERROR` 500) and a `context` array surfaced in `verify()`'s `debug` field.
-- `ext-sodium` is a soft dependency (`suggest`, guarded by `ensureSodium()`) — only required for `aead`/`both` modes. Keep HMAC-only paths working without it.
+- `ext-sodium` is required by `composer.json` for AEAD/Ed25519/secretstream and guarded by `ensureSodium()`.
 - Framework packages (Laravel, Symfony, CI4, Slim) and CLI (`securepayload-cli`) live in `packages/`. Legacy integration examples remain in `examples/` as reference.
 
 <!-- gitnexus:start -->

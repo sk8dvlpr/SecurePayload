@@ -13,8 +13,8 @@ composer global require sk8dvlpr/securepayload-cli
 ```bash
 securepayload keys:generate client-a key-v1 --ed25519-server
 securepayload keys:rotate client-a key-v1 --grace=86400
-securepayload debug:verify -H headers.json -b @body.json --method=POST --path=/v1/pay --protocol-version=3
-securepayload test:roundtrip --mode=both --protocol-version=3
+securepayload debug:verify -H headers.json -b @body.json --method=POST --path=/v1/pay --protocol-version=5
+securepayload test:roundtrip --mode=both --protocol-version=5
 ```
 
 See [docs/PROTOCOL.md](../../docs/PROTOCOL.md) and [docs/KEY_ROTATION.md](../../docs/KEY_ROTATION.md).

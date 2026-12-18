@@ -120,9 +120,9 @@ Cache nonce **bawaan berbasis file** tidak terbagi antar server/worker. Untuk pr
 
 *   **Redis (atomik)**: `examples/replay-store/redis.php` — `SET key val NX EX ttl`.
 *   **Memcached (atomik)**: `examples/replay-store/memcached.php` — `Memcached::add()`.
-*   **PSR-16 (adapter bawaan)**: `examples/replay-store/psr16.php` — `Psr16ReplayStore` membungkus cache PSR-16 milik aplikasi.
+*   **PSR-16 (adapter bawaan)**: `examples/replay-store/psr16.php` — `Psr16ReplayStore` membungkus cache PSR-16 milik aplikasi (`requireAtomic=true` default; cache harus mengekspos `add()` atomik, atau opt-out eksplisit `requireAtomic=false` untuk best-effort).
 
-> **Atomicity**: untuk bebas race-condition, operasi "tandai-jika-belum-ada" harus atomik. Redis (`SET NX`) dan Memcached (`add`) menyediakannya secara native. PSR-16 inti tidak — adapter memakai jalur best-effort kecuali cache yang dibungkus mengekspos `add()`.
+> **Atomicity**: untuk bebas race-condition, operasi "tandai-jika-belum-ada" harus atomik. Redis (`SET NX`) dan Memcached (`add`) menyediakannya secara native. PSR-16 inti tidak — `Psr16ReplayStore` kini menolak konstruksi bila cache tidak punya `add()` callable; opt-out `new Psr16ReplayStore($cache, false)` memakai jalur best-effort `has()+set()`.
 
 ---
 

@@ -6,6 +6,7 @@ namespace SecurePayload\Server;
 
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Internal\SecurePayloadConfig;
+use SecurePayload\Protocol\Digest;
 use SecurePayload\SecurePayload;
 
 /**
@@ -20,6 +21,17 @@ final class ReplayGuard
 
     public function checkReplay(string $cid, string $kid, string $tsStr, string $nonceB64): void
     {
+        // Nonce wajib Base64 kanonik 16 byte; replay key memakai bentuk kanonik
+        // agar varian encoding tidak menjadi kunci berbeda untuk nonce yang sama.
+        $nonceRaw = Digest::decodeNonceStrict($nonceB64);
+        if ($nonceRaw === null) {
+            throw new SecurePayloadException(
+                'Header X-Nonce tidak valid (wajib base64 kanonik 16 byte)',
+                SecurePayloadException::BAD_REQUEST
+            );
+        }
+        $canonicalNonceB64 = base64_encode($nonceRaw);
+
         // Sebuah nonce harus "diingat" selama request yang membawanya masih bisa
         // dianggap segar oleh validasi timestamp, yaitu replayTtl + clockSkew.
         // Jika hanya replayTtl, ada celah waktu di mana nonce sudah dilupakan
@@ -38,7 +50,7 @@ if ($gcProb > 0 && random_int(1, $gcProb) === 1) {
         // timestamp tidak ditandatangani/terotentikasi, sehingga jika ts ikut
         // menjadi bagian kunci, penyerang cukup mengubah ts untuk memutar ulang
         // request dengan nonce yang sama (replay attack).
-        $cacheKey = 'sp_' . substr(hash('sha256', "$cid|$kid|$nonceB64"), 0, 48);
+        $cacheKey = 'sp_' . substr(hash('sha256', "$cid|$kid|$canonicalNonceB64"), 0, 48);
 
         $replayStore = $this->config->getReplayStore();
         if ($replayStore) {

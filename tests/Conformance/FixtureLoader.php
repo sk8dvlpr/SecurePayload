@@ -5,22 +5,17 @@ namespace SecurePayload\Tests\Conformance;
 
 final class FixtureLoader
 {
-    private static ?string $fixturesRoot = null;
-
-    public static function root(): string
+    public static function root(?string $version = null): string
     {
-        if (self::$fixturesRoot === null) {
-            self::$fixturesRoot = dirname(__DIR__, 2) . '/docs/fixtures/v3';
-        }
-        return self::$fixturesRoot;
+        return dirname(__DIR__, 2) . '/docs/fixtures/' . ($version ?? 'v3');
     }
 
     /**
      * @return array<string,mixed>
      */
-    public static function loadKeys(string $ref = 'standard'): array
+    public static function loadKeys(string $ref = 'standard', ?string $version = null): array
     {
-        $path = self::root() . '/keys/' . $ref . '.json';
+        $path = self::root($version) . '/keys/' . $ref . '.json';
         if (!is_file($path)) {
             throw new \RuntimeException("Keys fixture not found: $path");
         }
@@ -34,9 +29,9 @@ final class FixtureLoader
     /**
      * @return list<string>
      */
-    public static function listJsonFiles(string $subdir): array
+    public static function listJsonFiles(string $subdir, ?string $version = null): array
     {
-        $dir = self::root() . '/' . $subdir;
+        $dir = self::root($version) . '/' . $subdir;
         if (!is_dir($dir)) {
             return [];
         }
@@ -67,7 +62,7 @@ final class FixtureLoader
     {
         $opts = [
             'mode' => $config['mode'],
-            'version' => $config['protocol_version'] ?? '3',
+            'version' => (string) ($config['protocol_version'] ?? '3'),
             'clientId' => $keys['clientId'],
             'keyId' => $keys['keyId'],
             'hmacSecretRaw' => $keys['hmacSecret'],
@@ -100,7 +95,8 @@ final class FixtureLoader
         $signAlg = $config['server_config']['signAlg'] ?? ($config['signAlg'] ?? 'hmac');
         return [
             'mode' => $config['mode'],
-            'version' => $config['protocol_version'] ?? '3',
+            'version' => (string) ($config['server_version'] ?? $config['protocol_version'] ?? '3'),
+            'allowLegacyV4' => !empty($config['allowLegacyV4']),
             'signAlg' => $signAlg,
             'deriveKeys' => !empty($config['deriveKeys']),
             'bindHeaders' => $config['bindHeaders'] ?? [],

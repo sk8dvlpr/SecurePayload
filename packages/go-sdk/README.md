@@ -1,6 +1,10 @@
 # securepayload-go
 
-Go SDK for SecurePayload protocol v4 (byte-exact interoperability with PHP core and Node SDK; use `Version: "3"` for legacy).
+Go SDK for SecurePayload protocol v5 (byte-exact interoperability with PHP core and Node SDK; v4 supported via `AllowLegacyV4` on a v5 server; use `Version: "3"` for legacy).
+
+## Replay store
+
+Tanpa `ReplayStore` eksplisit, server memakai replay store in-memory default (single-process; nonce diingat selama `ReplayTTL + ClockSkew`). Untuk produksi multi-proses wajib injeksi `ReplayStore` bersama (mis. Redis/Memcached).
 
 ## Install
 

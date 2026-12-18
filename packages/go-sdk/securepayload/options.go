@@ -1,5 +1,7 @@
 package securepayload
 
+import "sync"
+
 type KeyLoader func(clientID, keyID string) LoadedKeys
 
 type ReplayStore func(cacheKey string, ttl int) bool
@@ -18,15 +20,16 @@ type Options struct {
 	Ed25519SecretKeyServerB64 string
 	Ed25519PublicKeyServerB64 string
 
-	DeriveKeys   bool
-	BindHeaders  []string
-	ReplayTTL    int
-	ClockSkew    int
-	KeyLoader    KeyLoader
-	ReplayStore  ReplayStore
-	Clock        func() int64
-	NonceGen     func() string
-	RespNonceGen func() string
+	DeriveKeys    bool
+	BindHeaders   []string
+	AllowLegacyV4 bool
+	ReplayTTL     int
+	ClockSkew     int
+	KeyLoader     KeyLoader
+	ReplayStore   ReplayStore
+	Clock         func() int64
+	NonceGen      func() string
+	RespNonceGen  func() string
 }
 
 func (o Options) withDefaults() Options {
@@ -54,5 +57,30 @@ func (o Options) withDefaults() Options {
 	if o.RespNonceGen == nil {
 		o.RespNonceGen = genNonceB64
 	}
+	if o.ReplayStore == nil {
+		o.ReplayStore = newMemoryReplayStore()
+	}
 	return o
+}
+
+// newMemoryReplayStore menyimpan nonce yang sudah dipakai selama TTL (single-process).
+// Untuk produksi multi-proses, injeksi ReplayStore bersama (mis. Redis/Memcached).
+func newMemoryReplayStore() ReplayStore {
+	var mu sync.Mutex
+	seen := make(map[string]int64)
+	return func(cacheKey string, ttl int) bool {
+		now := unixNow()
+		mu.Lock()
+		defer mu.Unlock()
+		for k, exp := range seen {
+			if now >= exp {
+				delete(seen, k)
+			}
+		}
+		if exp, ok := seen[cacheKey]; ok && now < exp {
+			return false
+		}
+		seen[cacheKey] = now + int64(ttl)
+		return true
+	}
 }

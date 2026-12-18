@@ -6,9 +6,9 @@ import (
 	"github.com/sk8dvlpr/securepayload-go/securepayload"
 )
 
-func TestDefaultVersionIs4(t *testing.T) {
-	if securepayload.DefaultVersion != "4" {
-		t.Fatalf("DefaultVersion=%s want 4", securepayload.DefaultVersion)
+func TestDefaultVersionIs5(t *testing.T) {
+	if securepayload.DefaultVersion != "5" {
+		t.Fatalf("DefaultVersion=%s want 5", securepayload.DefaultVersion)
 	}
 }
 
@@ -21,7 +21,7 @@ func TestV4JsonRoundTrip(t *testing.T) {
 		KeyID:         "k1",
 		HMACSecretRaw: secret,
 		Clock:         func() int64 { return 1_700_000_000 },
-		NonceGen:      func() string { return "bm9uY2UxMjM0NTY3ODkw" },
+		NonceGen:      func() string { return "bm9uY2UxMjM0NTY3ODkwMQ==" },
 	})
 	server := securepayload.New(securepayload.Options{
 		Mode:          securepayload.ModeHMAC,

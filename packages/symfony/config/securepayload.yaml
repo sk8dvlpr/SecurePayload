@@ -1,6 +1,7 @@
 securepayload:
     mode: '%env(default:both:SECUREPAYLOAD_MODE)%'
-    version: '%env(default:3:SECUREPAYLOAD_VERSION)%'
+    version: '%env(default:5:SECUREPAYLOAD_VERSION)%'
+    allow_legacy_v4: false
     sign_alg: '%env(default:hmac:SECUREPAYLOAD_SIGN_ALG)%'
     derive_keys: false
     replay_ttl: 120

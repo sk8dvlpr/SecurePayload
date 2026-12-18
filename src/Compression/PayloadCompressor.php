@@ -16,9 +16,12 @@ use SecurePayload\Exceptions\SecurePayloadException;
  *  - Kompresi dipilih otomatis: brotli bila ekstensi tersedia, selain itu gzip.
  *    Body pendek (< MIN_SIZE) atau incompressible (rasio hasil/asli >= MIN_RATIO)
  *    dikirim apa adanya dengan label 'identity'.
- *  - Dekompresi dijaga batas hasil (anti decompression-bomb) memakai pembacaan
- *    bertahap ber-streaming untuk gzip; brotli dicek pasca-dekompresi karena
- *    ekstensi brotli tidak menyediakan API streaming.
+ *  - Dekompresi dijaga batas hasil (anti decompression-bomb): gzip memakai
+ *    pembacaan bertahap ber-streaming; brotli sengaja single-shot demi
+ *    kompatibilitas ekstensi lama (ekstensi brotli modern punya API inkremental
+ *    `brotli_uncompress_init()`/`brotli_uncompress_add()` yang belum dipakai di
+ *    sini), sehingga batas ditegakkan lewat pre-check ukuran input dan
+ *    post-check ukuran output.
  */
 final class PayloadCompressor
 {
@@ -149,6 +152,7 @@ final class PayloadCompressor
         $filter = @stream_filter_append($mem, 'zlib.inflate', STREAM_FILTER_READ, ['window' => 47]);
         if ($filter === false) {
             fclose($mem);
+            // Gunakan fallback bounded.
             return self::inflateGzipFallback($data, $maxBytes);
         }
 
@@ -158,11 +162,12 @@ final class PayloadCompressor
             if ($chunk === false || $chunk === '') {
                 break;
             }
-            $out .= $chunk;
-            if ($maxBytes > 0 && strlen($out) > $maxBytes) {
+            // Cek batas sebelum append — hindari alokasi full output sebelum batas tercapai.
+            if ($maxBytes > 0 && strlen($out) + strlen($chunk) > $maxBytes) {
                 fclose($mem); // filter otomatis dilepas saat stream ditutup
                 throw self::bombException($maxBytes);
             }
+            $out .= $chunk;
         }
         fclose($mem);
 
@@ -178,33 +183,61 @@ final class PayloadCompressor
 
     /**
      * Jalur cadangan inflate gzip (filter stream tidak tersedia) memakai
-     * gzdecode penuh + pengecekan ukuran pasca-dekompresi.
+     * `inflate_init`/`inflate_add` per-chunk dengan guard ukuran sebelum append —
+     * tetap aman memori terhadap bom.
      */
     private static function inflateGzipFallback(string $data, int $maxBytes): string
     {
-        if (!function_exists('gzdecode')) {
+        if (!function_exists('inflate_init') || !function_exists('inflate_add')) {
             throw new SecurePayloadException(
                 'Dekompresi gzip tidak tersedia pada runtime PHP ini',
                 SecurePayloadException::SERVER_ERROR
             );
         }
-        $out = gzdecode($data);
-        if ($out === false || $out === '') {
+        $ctx = @inflate_init(ZLIB_ENCODING_GZIP);
+        if ($ctx === false) {
+            throw new SecurePayloadException(
+                'Gagal menyiapkan konteks dekompresi gzip',
+                SecurePayloadException::SERVER_ERROR
+            );
+        }
+        $out = '';
+        $len = strlen($data);
+        for ($off = 0; $off < $len; $off += self::CHUNK_SIZE) {
+            $mode = ($off + self::CHUNK_SIZE >= $len) ? ZLIB_FINISH : ZLIB_SYNC_FLUSH;
+            $chunk = @inflate_add($ctx, substr($data, $off, self::CHUNK_SIZE), $mode);
+            if ($chunk === false) {
+                throw new SecurePayloadException(
+                    'Data gzip rusak atau tidak dapat didekompresi',
+                    SecurePayloadException::UNPROCESSABLE
+                );
+            }
+            if ($maxBytes > 0 && strlen($out) + strlen($chunk) > $maxBytes) {
+                throw self::bombException($maxBytes);
+            }
+            $out .= $chunk;
+        }
+        if ($out === '') {
             throw new SecurePayloadException(
                 'Data gzip rusak atau tidak dapat didekompresi',
                 SecurePayloadException::UNPROCESSABLE
             );
         }
-        if ($maxBytes > 0 && strlen($out) > $maxBytes) {
-            throw self::bombException($maxBytes);
-        }
         return $out;
     }
 
     /**
-     * Inflate brotli. Ekstensi brotli tidak punya API streaming, sehingga guard
-     * ukuran dilakukan pasca-dekompresi (dokumentasikan bila memakai 'br' pada
-     * lingkungan dengan memori ketat).
+     * Inflate brotli single-shot. Sengaja tidak streaming agar kompatibel
+     * dengan ekstensi brotli lama yang hanya punya `brotli_uncompress()`.
+     * Ekstensi modern (kjdev) menyediakan `brotli_uncompress_init()` /
+     * `brotli_uncompress_add()` inkremental, tetapi belum dipakai di sini.
+     * Batas ukuran ditegakkan pre-check input (konservatif) + post-check output.
+     *
+     * ponytail: single-shot — output penuh beralokasi sebelum cek `maxBytes`.
+     * Ceiling: bomb brotli lolos pre-check ukuran input (rasio kompresi tinggi)
+     * baru tertolak setelah alokasi. Upgrade path: pindah ke
+     * `brotli_uncompress_init`/`brotli_uncompress_add` bila ekstensi target
+     * menjamin API tsb tersedia, atau tolak `br` untuk payload tak tepercaya.
      */
     private static function inflateBrotli(string $data, int $maxBytes): string
     {
@@ -214,6 +247,11 @@ final class PayloadCompressor
                 SecurePayloadException::SERVER_ERROR
             );
         }
+        // Pre-check konservatif: input terkompresi yang lebih besar dari batas
+        // ditolak lebih awal (bukan jaminan ukuran output — hanya pertahanan awal).
+        if ($maxBytes > 0 && strlen($data) > $maxBytes) {
+            throw self::bombException($maxBytes);
+        }
         $out = brotli_uncompress($data);
         if ($out === false || $out === '') {
             throw new SecurePayloadException(
@@ -221,6 +259,7 @@ final class PayloadCompressor
                 SecurePayloadException::UNPROCESSABLE
             );
         }
+        // Post-check: pastikan output tidak melebihi batas.
         if ($maxBytes > 0 && strlen($out) > $maxBytes) {
             throw self::bombException($maxBytes);
         }

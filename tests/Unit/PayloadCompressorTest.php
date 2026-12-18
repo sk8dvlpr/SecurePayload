@@ -140,4 +140,42 @@ final class PayloadCompressorTest extends TestCase
             $this->assertSame(SecurePayloadException::SERVER_ERROR, $e->getCode());
         }
     }
+
+    public function testGzipBombLintasChunkDitolak(): void
+    {
+        // Output > CHUNK_SIZE (65536) sehingga guard streaming bekerja lintas beberapa chunk.
+        $bomb = gzencode(str_repeat('A', 200_000));
+        $this->assertNotFalse($bomb);
+
+        try {
+            PayloadCompressor::decompress((string) $bomb, 'gzip', 65_536);
+            $this->fail('Dekompresi gzip bomb melebihi maxBytes harus ditolak.');
+        } catch (SecurePayloadException $e) {
+            $this->assertSame(SecurePayloadException::UNPROCESSABLE, $e->getCode());
+        }
+    }
+
+    public function testDecompressGzipPayloadKecil(): void
+    {
+        $plain = 'Hello, World!';
+        $packed = gzencode($plain);
+        $this->assertNotFalse($packed);
+        $this->assertSame($plain, PayloadCompressor::decompress((string) $packed, 'gzip'));
+    }
+
+    public function testBrotliMelebihiMaxBytesDitolakJikaTersedia(): void
+    {
+        if (!function_exists('brotli_compress') || !function_exists('brotli_uncompress')) {
+            $this->markTestSkipped('Ekstensi brotli tidak tersedia di lingkungan ini');
+        }
+        $packed = brotli_compress(str_repeat('A', 4096));
+        $this->assertNotFalse($packed);
+
+        try {
+            PayloadCompressor::decompress((string) $packed, 'br', 100);
+            $this->fail('Dekompresi brotli melebihi maxBytes harus ditolak.');
+        } catch (SecurePayloadException $e) {
+            $this->assertSame(SecurePayloadException::UNPROCESSABLE, $e->getCode());
+        }
+    }
 }

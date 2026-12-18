@@ -12,7 +12,8 @@ use Psr\SimpleCache\CacheInterface;
  * Membungkus implementasi `Psr\SimpleCache\CacheInterface` apa pun menjadi
  * callable yang cocok dengan opsi `replayStore` SecurePayload:
  *
- *     $store  = new Psr16ReplayStore($psr16cache, true); // wajib atomic add()
+ *     $store  = new Psr16ReplayStore($psr16cache); // default requireAtomic=true (wajib atomic add())
+ *     // atau eksplisit opt-out legacy: new Psr16ReplayStore($psr16cache, false)
  *     $server = new SecurePayload(['mode' => 'both', 'replayStore' => $store, ...]);
  *
  * Kontrak callable: `fn(string $cacheKey, int $ttl): bool` — mengembalikan
@@ -30,9 +31,11 @@ use Psr\SimpleCache\CacheInterface;
  *     tiba bersamaan dijamin: satu menang, sisanya ditolak.
  *
  *  2. **Jalur best-effort** — PSR-16 murni (`has()` lalu `set()`). Praktis untuk
- *     mayoritas kasus, NAMUN ada jendela balapan sangat kecil. Untuk produksi
- *     high-concurrency, set `$requireAtomic = true` (gagal saat construct bila
- *     `add()` tidak tersedia) atau pakai Redis `SET NX EX` — lihat `examples/`.
+ *     mayoritas kasus, NAMUN ada jendela balapan sangat kecil. Mulai v5,
+ *     `$requireAtomic` default `true` (construct gagal bila `add()` tidak
+ *     tersedia). Opt-out eksplisit `requireAtomic=false` hanya untuk deployment
+ *     yang tidak sensitif race; produksi high-concurrency sebaiknya pakai
+ *     Redis `SET NX EX` — lihat `examples/`.
  *
  * Implementasi PSR-16 yang dipakai HARUS menghormati TTL agar key replay
  * kedaluwarsa otomatis (mencegah penumpukan key tak terbatas).
@@ -47,15 +50,17 @@ final class Psr16ReplayStore
     /** @var callable|null */
     private $atomicAdd;
 
-    public function __construct(CacheInterface $cache, bool $requireAtomic = false)
+    public function __construct(CacheInterface $cache, bool $requireAtomic = true)
     {
         $this->cache = $cache;
         $add = [$cache, 'add'];
-        $this->atomicAdd = is_callable($add) ? $add : null;
+        // Hanya method nyata; objek dengan __call('add') tidak dianggap add() atomik.
+        $this->atomicAdd = method_exists($cache, 'add') && is_callable($add) ? $add : null;
         $this->hasAtomicAdd = $this->atomicAdd !== null;
         if ($requireAtomic && !$this->hasAtomicAdd) {
             throw new InvalidArgumentException(
-                'Psr16ReplayStore requireAtomic=true tetapi cache tidak mengekspos add() atomik'
+                'Psr16ReplayStore requireAtomic=true tetapi cache tidak mengekspos add() atomik; '
+                . 'gunakan requireAtomic=false untuk mode best-effort (tidak disarankan untuk multi-server)'
             );
         }
     }

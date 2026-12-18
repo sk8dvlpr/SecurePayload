@@ -89,7 +89,7 @@ final class SecurePayload
     public const AEAD_ALG = 'XCHACHA20-POLY1305-IETF';
     /** Marker header multipart file stream (protokol v4) */
     public const HX_MULTIPART = 'X-SP-Multipart';
-    public const DEFAULT_VERSION = '4';
+    public const DEFAULT_VERSION = '5';
 
     /**
      * Label `info` HKDF per-fungsi untuk derivasi subkey (opsi `deriveKeys`).
@@ -165,7 +165,8 @@ final class SecurePayload
      *   clock?: callable|null,
      *   nonceGenerator?: callable|null,
      *   respNonceGenerator?: callable|null,
-     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null
+     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null,
+     *   allowLegacyV4?: bool
      * } $opts
      * @throws SecurePayloadException Jika konfigurasi tidak valid
      */
@@ -585,9 +586,9 @@ final class SecurePayload
     }
 
     /** Normalisasi path URL. */
-    public static function normalizePath(string $path): string
+    public static function normalizePath(string $path, string $version = '5'): string
     {
-        return Canonical::normalizePath($path);
+        return Canonical::normalizePath($path, $version);
     }
 
     /**
@@ -617,9 +618,17 @@ final class SecurePayload
      *
      * @param array<string,string> $boundHeaders Header terikat AAD (nama => nilai).
      */
-    public static function buildRequestAeadAad(string $version, string $ts, array $boundHeaders = []): string
-    {
-        return Aead::buildRequestAeadAad($version, $ts, $boundHeaders);
+    public static function buildRequestAeadAad(
+        string $version,
+        string $ts,
+        array $boundHeaders = [],
+        ?string $clientId = null,
+        ?string $keyId = null,
+        ?string $method = null,
+        ?string $path = null,
+        ?string $qStr = null,
+    ): string {
+        return Aead::buildRequestAeadAad($version, $ts, $boundHeaders, $clientId, $keyId, $method, $path, $qStr);
     }
 
     /**
@@ -633,17 +642,17 @@ final class SecurePayload
     /**
      * Turunkan AEAD Nonce 24-byte (XChaCha20) yang terikat dengan request context.
      */
-    public static function aeadNonceFrom(string $nonceB64, string $method, string $path, string $qStr): string
+    public static function aeadNonceFrom(string $nonceB64, string $method, string $path, string $qStr, string $version = '5'): string
     {
-        return Aead::aeadNonceFrom($nonceB64, $method, $path, $qStr);
+        return Aead::aeadNonceFrom($nonceB64, $method, $path, $qStr, $version);
     }
 
     /**
      * Buat Pesan Kanonik untuk HMAC.
      */
-    public static function hmacMessage(string $ver, string $clientId, string $keyId, string $ts, string $nonceB64, string $method, string $path, string $qStr, string $bodyDigestB64): string
+    public static function hmacMessage(string $ver, string $clientId, string $keyId, string $ts, string $nonceB64, string $method, string $path, string $qStr, string $bodyDigestB64, string $payloadEncoding = ''): string
     {
-        return Messages::hmacMessage($ver, $clientId, $keyId, $ts, $nonceB64, $method, $path, $qStr, $bodyDigestB64);
+        return Messages::hmacMessage($ver, $clientId, $keyId, $ts, $nonceB64, $method, $path, $qStr, $bodyDigestB64, $payloadEncoding);
     }
 
     /**

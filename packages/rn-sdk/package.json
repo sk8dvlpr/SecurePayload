@@ -1,7 +1,7 @@
 {
   "name": "@sk8dvlpr/securepayload-rn",
-  "version": "0.1.0",
-  "description": "React Native/TypeScript client SDK for SecurePayload protocol v3/v4 (portable core, tanpa node:crypto)",
+  "version": "4.0.0",
+  "description": "React Native/TypeScript client SDK for SecurePayload protocol v5 (portable core, legacy v4/v3, tanpa node:crypto)",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

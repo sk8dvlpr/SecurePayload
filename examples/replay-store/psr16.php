@@ -10,13 +10,14 @@ declare(strict_types=1);
  *
  *   composer require psr/simple-cache   # + implementasi PSR-16 pilihan Anda
  *
- * ⚠️ Atomicity: PSR-16 inti TIDAK punya primitif set-if-not-exists. Adapter ini:
- *   - memakai add() ATOMIK bila cache yang dibungkus menyediakannya
- *     (umum pada pembungkus Memcached), atau
- *   - jatuh ke has()+set() (best-effort) untuk PSR-16 murni — ada jendela
- *     balapan sangat kecil pada konkurensi tinggi.
- * Untuk jaminan ketat di lingkungan high-concurrency, pakai store dengan
- * primitif atomik native — lihat `redis.php` (SET NX) atau `memcached.php` (add).
+ * ⚠️ Atomicity: PSR-16 inti TIDAK punya primitif set-if-not-exists. Sejak
+ * requireAtomic default true, konstruktor melempar InvalidArgumentException
+ * bila cache yang dibungkus tidak mengekspos add() atomik yang callable.
+ *   - Cache dengan add() (umum pada pembungkus Memcached): jalur atomik.
+ *   - PSR-16 murni: opt-out eksplisit `new Psr16ReplayStore($cache, false)`
+ *     memakai has()+set() best-effort — ada jendela balapan kecil pada
+ *     konkurensi tinggi. Untuk jaminan ketat gunakan Redis `SET NX`
+ *     (`redis.php`) atau Memcached `add` (`memcached.php`).
  */
 
 use SecurePayload\ReplayStore\Psr16ReplayStore;
@@ -25,7 +26,8 @@ use SecurePayload\SecurePayload;
 /** @var \Psr\SimpleCache\CacheInterface $cache  Cache PSR-16 milik aplikasi Anda. */
 $cache = /* ...ambil instance PSR-16 Anda... */ null;
 
-$replayStore = new Psr16ReplayStore($cache);
+$replayStore = new Psr16ReplayStore($cache); // requireAtomic=true default (wajib add() atomik)
+// $replayStore = new Psr16ReplayStore($cache, false); // opt-out best-effort legacy (tidak disarankan)
 
 // Opsional: cek apakah jalur atomik aktif (berguna untuk logging produksi).
 // if (!$replayStore->isAtomic()) { /* warn: best-effort, pertimbangkan Redis/Memcached */ }

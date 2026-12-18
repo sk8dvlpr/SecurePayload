@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SecurePayload\Webhook;
 
 use SecurePayload\SecurePayload;
+use SecurePayload\Exceptions\SecurePayloadException;
 
 /**
  * Helper verifikasi request webhook (raw body + header HTTP).
@@ -53,14 +54,17 @@ final class WebhookVerifier
         $uriVal = $serverGlobals['REQUEST_URI'] ?? null;
         $uri = is_scalar($uriVal) ? (string) $uriVal : '/';
         $path = parse_url($uri, PHP_URL_PATH);
-        $query = parse_url($uri, PHP_URL_QUERY);
         if (!is_string($path) || $path === '') {
             $path = '/';
+        }
+        $query = parse_url($uri, PHP_URL_QUERY);
+        if (!is_string($query)) {
+            $query = '';
         }
 
         $headers = $headerReader !== null ? ($headerReader() ?? []) : self::readHeadersFromServer($serverGlobals);
 
-        return $this->verifyFromRequest($headers, $rawBody, $method, $path, is_string($query) ? $query : '');
+        return $this->verifyFromRequest($headers, $rawBody, $method, $path, $query);
     }
 
     /**
@@ -102,44 +106,52 @@ final class WebhookVerifier
     }
 
     /**
-     * Baca header HTTP dari `$_SERVER` (kompatibel nginx/PHP-FPM tanpa getallheaders()).
+     * Baca header HTTP dari `getallheaders()` atau `$_SERVER` (fallback nginx/PHP-FPM),
+     * lalu normalisasi semua nama header ke lowercase (`_` → `-`).
+     *
+     * Deteksi tabrakan: dua nama berbeda yang normalisasi ke nama sama dengan
+     * nilai berbeda → throw SecurePayloadException fail-closed. Nilai identik
+     * diterima sekali.
      *
      * @param array<string,mixed> $serverGlobals
      *
-     * @return array<string,string>
+     * @return array<string,string> Map header lowercase.
+     * @throws SecurePayloadException bila ditemukan tabrakan nilai header.
      */
     public static function readHeadersFromServer(array $serverGlobals): array
     {
-        if (function_exists('getallheaders')) {
-            $fromFn = getallheaders();
-            if ($fromFn !== []) {
-                $out = [];
-                foreach ($fromFn as $k => $v) {
-                    if (is_string($k)) {
-                        $out[$k] = (string) $v;
-                    }
+        $raw = [];
+        $fromFn = function_exists('getallheaders') ? getallheaders() : false;
+        if (is_array($fromFn) && $fromFn !== []) {
+            foreach ($fromFn as $k => $v) {
+                if (is_string($k) && is_scalar($v)) {
+                    $raw[$k] = (string) $v;
                 }
-                return $out;
+            }
+        } else {
+            foreach ($serverGlobals as $key => $value) {
+                if (is_string($key) && is_scalar($value) && str_starts_with($key, 'HTTP_')) {
+                    $raw[substr($key, 5)] = (string) $value;
+                }
+            }
+        }
+
+        foreach (['CONTENT_TYPE' => 'Content-Type', 'CONTENT_LENGTH' => 'Content-Length'] as $src => $name) {
+            if (isset($serverGlobals[$src]) && is_scalar($serverGlobals[$src])) {
+                $raw[$name] = (string) $serverGlobals[$src];
             }
         }
 
         $headers = [];
-        foreach ($serverGlobals as $key => $value) {
-            if (!is_string($key) || !is_scalar($value)) {
-                continue;
+        foreach ($raw as $name => $value) {
+            $normalized = strtolower(str_replace('_', '-', $name));
+            if (isset($headers[$normalized]) && $headers[$normalized] !== $value) {
+                throw new SecurePayloadException(
+                    'Tabrakan header: dua header berbeda normalize ke "' . $normalized . '" dengan nilai yang berbeda.',
+                    SecurePayloadException::UNPROCESSABLE
+                );
             }
-            if (str_starts_with($key, 'HTTP_')) {
-                $headerName = str_replace('_', '-', substr($key, 5));
-                $headers[$headerName] = (string) $value;
-            }
-        }
-        $ctVal = $serverGlobals['CONTENT_TYPE'] ?? null;
-        if (is_scalar($ctVal)) {
-            $headers['Content-Type'] = (string) $ctVal;
-        }
-        $clVal = $serverGlobals['CONTENT_LENGTH'] ?? null;
-        if (is_scalar($clVal)) {
-            $headers['Content-Length'] = (string) $clVal;
+            $headers[$normalized] = $value;
         }
 
         return $headers;

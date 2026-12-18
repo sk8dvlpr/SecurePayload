@@ -38,8 +38,14 @@ func (c *Client) VerifyOrThrow(headers map[string]string, rawBody, method, path 
 	if ver == "" || cid == "" || kid == "" || tsStr == "" || nonceB64 == "" {
 		return nil, newError(StatusBadRequest, "Header keamanan tidak lengkap", nil)
 	}
+	nonceB64, nonceOK := spcrypto.CanonicalNonceB64(nonceB64)
+	if !nonceOK {
+		return nil, newError(StatusBadRequest, "Format nonce tidak valid (harus base64 16 byte)", nil)
+	}
 	if ver != c.opts.Version {
-		return nil, newError(StatusBadRequest, "Versi protokol tidak didukung", nil)
+		if !(ver == "4" && c.opts.Version == "5" && c.opts.AllowLegacyV4) {
+			return nil, newError(StatusBadRequest, "Versi protokol tidak didukung", nil)
+		}
 	}
 	if !digitsRe.MatchString(tsStr) {
 		return nil, newError(StatusBadRequest, "Format timestamp salah", nil)
@@ -51,7 +57,11 @@ func (c *Client) VerifyOrThrow(headers map[string]string, rawBody, method, path 
 		return nil, newError(StatusUnauthorized, "Timestamp di luar batas wajar (kadaluarsa atau jam salah)", nil)
 	}
 	m := strings.ToUpper(method)
-	p := spcrypto.NormalizePath(path)
+	rawPath := path
+	if rawPath == "" {
+		rawPath = "/"
+	}
+	p := spcrypto.NormalizePath(rawPath, ver)
 	if p == "" {
 		p = "/"
 	}
@@ -75,8 +85,9 @@ func (c *Client) VerifyOrThrow(headers map[string]string, rawBody, method, path 
 		if keyRaw == nil || len(keyRaw) != 32 {
 			return nil, newError(StatusServerError, "Kunci AEAD server tidak valid/tersedia", nil)
 		}
-		key := spcrypto.DeriveSubkey(keyRaw, spcrypto.KDFPurposeAeadReq, c.opts.Version, c.opts.DeriveKeys)
-		nonceCalc := spcrypto.AeadNonceFrom(nonceB64, m, p, qStr)
+		key := spcrypto.DeriveSubkey(keyRaw, spcrypto.KDFPurposeAeadReq, ver, c.opts.DeriveKeys)
+		// AeadNonceFrom menormalisasi path; kirim raw path agar tidak double-normalize.
+		nonceCalc := spcrypto.AeadNonceFrom(nonceB64, m, rawPath, qStr, ver)
 		nonceHdr := spcrypto.SafeB64Decode(H["X-AEAD-NONCE"])
 		if nonceHdr == nil {
 			nonceHdr = []byte{}
@@ -88,7 +99,7 @@ func (c *Client) VerifyOrThrow(headers map[string]string, rawBody, method, path 
 		if ct == nil {
 			return nil, newError(StatusBadRequest, "Format base64 body rusak", nil)
 		}
-		aad := []byte(spcrypto.BuildRequestAeadAad(c.opts.Version, tsStr, collectBoundHeaders(headers, c.opts.BindHeaders)))
+		aad := []byte(spcrypto.BuildRequestAeadAad(ver, tsStr, collectBoundHeaders(headers, c.opts.BindHeaders), cid, kid, m, p, qStr))
 		plain, err := spcrypto.DecryptAEAD(key, nonceCalc, aad, ct)
 		if err != nil {
 			return nil, newError(StatusUnauthorized, "Gagal mendekripsi (Kunci salah atau data rusak)", nil)
@@ -127,7 +138,7 @@ func (c *Client) VerifyOrThrow(headers map[string]string, rawBody, method, path 
 		if subtle.ConstantTimeCompare([]byte(digVal), []byte(calcDig)) != 1 {
 			return nil, newError(StatusUnprocessable, "Integritas Body Digest HMAC gagal", nil)
 		}
-		msg := spcrypto.HMACMessage(c.opts.Version, cid, kid, tsStr, nonceB64, m, p, qStr, calcDig)
+		msg := spcrypto.HMACMessage(ver, cid, kid, tsStr, nonceB64, m, p, qStr, calcDig)
 		if c.opts.SignAlg == SignAlgEd25519 {
 			pub := spcrypto.SafeB64Decode(keys.Ed25519PublicKeyB64)
 			if pub == nil || len(pub) != 32 {
@@ -144,7 +155,7 @@ func (c *Client) VerifyOrThrow(headers map[string]string, rawBody, method, path 
 			if len(keys.HMACSecret) < 32 {
 				return nil, newError(StatusServerError, "Secret Key HMAC tidak ditemukan di server", nil)
 			}
-			signKey := spcrypto.DeriveSubkey([]byte(keys.HMACSecret), spcrypto.KDFPurposeSignReq, c.opts.Version, c.opts.DeriveKeys)
+			signKey := spcrypto.DeriveSubkey([]byte(keys.HMACSecret), spcrypto.KDFPurposeSignReq, ver, c.opts.DeriveKeys)
 			if subtle.ConstantTimeCompare([]byte(spcrypto.SignHMAC(msg, signKey)), []byte(sigIn)) != 1 {
 				return nil, newError(StatusUnauthorized, "Tanda Tangan (Signature) tidak valid", nil)
 			}
@@ -164,12 +175,12 @@ func (c *Client) VerifyOrThrow(headers map[string]string, rawBody, method, path 
 	return nil, newError(StatusBadRequest, "Tidak ditemukan header keamanan yang valid", nil)
 }
 
-
 func (c *Client) commitReplay(cid, kid, nonceB64 string) error {
-	if c.opts.ReplayStore == nil {
-		return nil
+	canonical, ok := spcrypto.CanonicalNonceB64(nonceB64)
+	if !ok {
+		return newError(StatusBadRequest, "Format nonce tidak valid (harus base64 16 byte)", nil)
 	}
-	sum := sha256ReplayKey(cid, kid, nonceB64)
+	sum := sha256ReplayKey(cid, kid, canonical)
 	if !c.opts.ReplayStore(sum, c.opts.ReplayTTL+c.opts.ClockSkew) {
 		return newError(StatusUnauthorized, "Replay detected", nil)
 	}

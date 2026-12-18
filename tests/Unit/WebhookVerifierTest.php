@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace SecurePayload\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
+use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Observability\OpenTelemetrySecurityExporter;
 use SecurePayload\SecurePayload;
 use SecurePayload\Webhook\WebhookVerifier;
@@ -20,8 +21,30 @@ final class WebhookVerifierTest extends TestCase
             'CONTENT_TYPE' => 'application/json',
         ]);
 
-        $this->assertSame('client1', $headers['X-CLIENT-ID'] ?? $headers['X-Client-Id'] ?? null);
-        $this->assertArrayHasKey('Content-Type', $headers);
+        $this->assertSame('client1', $headers['x-client-id'] ?? null);
+        $this->assertSame('key1', $headers['x-key-id'] ?? null);
+        $this->assertArrayHasKey('content-type', $headers);
+    }
+
+    public function testReadHeadersFromServerCollisionDifferentValuesThrows(): void
+    {
+        $this->expectException(SecurePayloadException::class);
+        $this->expectExceptionCode(SecurePayloadException::UNPROCESSABLE);
+
+        WebhookVerifier::readHeadersFromServer([
+            'HTTP_X_FOO' => 'value1',
+            'HTTP_X-FOO' => 'value2',
+        ]);
+    }
+
+    public function testReadHeadersFromServerCollisionSameValueAcceptOnce(): void
+    {
+        $headers = WebhookVerifier::readHeadersFromServer([
+            'HTTP_X_FOO' => 'same-value',
+            'HTTP_X-FOO' => 'same-value',
+        ]);
+
+        $this->assertSame('same-value', $headers['x-foo']);
     }
 
     public function testVerifyFromGlobalsDelegatesToVerify(): void

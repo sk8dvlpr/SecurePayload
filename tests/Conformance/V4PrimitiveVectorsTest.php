@@ -42,8 +42,8 @@ final class V4PrimitiveVectorsTest extends TestCase
         $this->assertStringStartsWith("v4\n", $msg);
     }
 
-    public function testDefaultVersionIs4(): void
+    public function testDefaultVersionIs5(): void
     {
-        $this->assertSame('4', SecurePayload::DEFAULT_VERSION);
+        $this->assertSame('5', SecurePayload::DEFAULT_VERSION);
     }
 }

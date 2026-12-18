@@ -1,0 +1,18 @@
+{
+    "id": "aead-aad-request",
+    "input": {
+        "version": "5",
+        "timestamp": "1700000000",
+        "client_id": "conf-client",
+        "key_id": "conf-key-v1",
+        "method": "POST",
+        "path": "/v1/pay",
+        "query_string": "a=1&b=2",
+        "bound_headers": {
+            "x-request-id": "trace-abc-123"
+        }
+    },
+    "expected": {
+        "aad": "v5\nts=1700000000\nclient=conf-client\nkey=conf-key-v1\nm=POST\np=/v1/pay\nq=a=1&b=2\nh:x-request-id=trace-abc-123"
+    }
+}

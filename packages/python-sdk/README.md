@@ -2,7 +2,7 @@
 
 SDK Python untuk protokol **SecurePayload v3** — port byte-exact dari PHP core (`sk8dvlpr/securepayload`). Terverifikasi conformance terhadap fixture machine-readable `docs/fixtures/v3/` (primitif, wire, negative) plus smoke interop dua arah dengan PHP core.
 
-> **Catatan versi**: SDK ini menargetkan protocol version `3`. Dukungan v4 (header set & hybrid PQ) menyusul di iterasi berikutnya — lihat `docs/ROADMAP.md`.
+> **Catatan versi**: SDK ini **sengaja tetap wire-v3** (legacy compatibility) dan tidak menargetkan v4/v5. SDK Node/Go/RN sudah diperbarui ke v5. Lihat `docs/PROTOCOL.md`. Opsi `version` hanya menerima string `"3"`; nilai lain (termasuk `"5"`/`"4"`/kosong/non-string) ditolak fail-closed dengan `SecurePayloadError` status 400.
 
 ## Instalasi
 

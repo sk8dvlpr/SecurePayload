@@ -1,0 +1,61 @@
+{
+    "id": "roundtrip-both-hmac-v5",
+    "protocol_version": "5",
+    "config": {
+        "mode": "both",
+        "signAlg": "hmac",
+        "deriveKeys": false,
+        "bindHeaders": []
+    },
+    "keys_ref": "standard",
+    "fixed": {
+        "timestamp": 1700000000,
+        "nonce_b64": "AQEBAQEBAQEBAQEBAQEBAQ==",
+        "resp_timestamp": 1700000060,
+        "resp_nonce_b64": "AgICAgICAgICAgICAgICAg=="
+    },
+    "request": {
+        "method": "POST",
+        "path": "/v1/pay",
+        "query": {
+            "a": "1",
+            "b": "2"
+        },
+        "payload": {
+            "amount": 100
+        },
+        "extra_headers": []
+    },
+    "expected": {
+        "headers": {
+            "X-Client-Id": "conf-client",
+            "X-Key-Id": "conf-key-v1",
+            "X-Timestamp": "1700000000",
+            "X-Nonce": "AQEBAQEBAQEBAQEBAQEBAQ==",
+            "X-Signature-Version": "5",
+            "X-Canonical-Request": "UE9TVAovdjEvcGF5CmE9MSZiPTI=",
+            "X-AEAD-Algorithm": "XCHACHA20-POLY1305-IETF",
+            "X-AEAD-Nonce": "8dnT9bi3K0NoR/kbBhdkqN8nql8P4gFz",
+            "X-Signature-Algorithm": "HMAC-SHA256",
+            "X-Body-Digest": "sha256=TUu+Wcaq0iRCzeGZpqil8DRAX814+1qBwk7ySd4cRfE=",
+            "X-Signature": "yNyTN3+2ijcIsyNxmNqEVif/LO4mcw0zCcG060qWdfY="
+        },
+        "body": "{\"__aead_b64\":\"dFE7yxI2DTBYFl5V5gEudt2fw/d8uEIj/eLehrJD\"}",
+        "response": {
+            "headers": {
+                "X-Resp-Timestamp": "1700000060",
+                "X-Resp-Nonce": "AgICAgICAgICAgICAgICAg==",
+                "X-Resp-Signature-Version": "5",
+                "X-Resp-AEAD-Algorithm": "XCHACHA20-POLY1305-IETF",
+                "X-Resp-AEAD-Nonce": "utzHo+TG4yYCAiCanDDjKaQRO1tF6JAP",
+                "X-Resp-Signature-Algorithm": "HMAC-SHA256",
+                "X-Resp-Body-Digest": "sha256=op7isVxJQxHFJSF2bkSvVqOtIkjnqKtGXlIGRjwT0og=",
+                "X-Resp-Signature": "FXhRTVpUYwCvlSJB+cNqWIT+9OFBEb+yuhGcFZug+q0="
+            },
+            "body": "{\"__aead_b64\":\"Mb8e5tga7N45Q5OxT2IQBKtgp5IPyfMCTITZmIqX2g==\"}",
+            "payload": {
+                "status": "ok"
+            }
+        }
+    }
+}

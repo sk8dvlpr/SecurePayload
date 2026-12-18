@@ -25,6 +25,7 @@ from ._canonical import (
     build_response_aead_aad,
     canonical_query,
     collect_bound_headers,
+    decode_nonce_strict,
     derive_subkey,
     hmac_message,
     normalize_path,
@@ -72,6 +73,7 @@ from .types import (
     HX_TIMESTAMP,
     Options,
     VerifyResult,
+    validate_version,
 )
 
 _TS_RE = re.compile(r"[0-9]+")
@@ -93,7 +95,9 @@ class SecurePayloadClient:
     """SDK sisi client protokol SecurePayload v3."""
 
     def __init__(self, options: Optional[Options] = None) -> None:
-        self._o = options or Options()
+        o = options or Options()
+        validate_version(o.version)
+        self._o = o
 
     # ------------------------------------------------------------------
     # Request build (port RequestBuilder.php)
@@ -108,6 +112,7 @@ class SecurePayloadClient:
     ) -> Tuple[Dict[str, str], str]:
         """Bangun header keamanan + body request keluar; return ``(headers, body)``."""
         o = self._o
+        validate_version(o.version)
         client_id = o.client_id or ""
         key_id = o.key_id or ""
         if not client_id or not key_id:
@@ -127,6 +132,11 @@ class SecurePayloadClient:
 
         ts = str(o.clock())
         nonce_b64 = o.nonce_generator()
+        try:
+            nonce_seed = decode_nonce_strict(nonce_b64)
+        except ValueError:
+            raise SecurePayloadError(BAD_REQUEST, "Format nonce tidak valid (harus base64 16 byte)") from None
+        nonce_b64 = b64_encode(nonce_seed)
 
         extra = dict(extra_headers or {})
         bound = collect_bound_headers(extra, o.bind_headers)
@@ -215,8 +225,14 @@ class SecurePayloadClient:
         self, headers: Mapping[str, str], raw_body: str, req_nonce_b64: str
     ) -> Dict[str, Any]:
         """Verifikasi response; lempar SecurePayloadError jika tidak valid."""
+        validate_version(self._o.version)
         if not req_nonce_b64:
             raise SecurePayloadError(BAD_REQUEST, "Nonce request asal wajib diisi untuk verifikasi response")
+        try:
+            req_nonce_seed = decode_nonce_strict(req_nonce_b64)
+        except ValueError:
+            raise SecurePayloadError(BAD_REQUEST, "Format nonce request tidak valid (harus base64 16 byte)") from None
+        req_nonce_b64 = b64_encode(req_nonce_seed)
         o = self._o
 
         H = _upper_headers(headers)
@@ -225,6 +241,11 @@ class SecurePayloadClient:
         resp_nonce_b64 = H.get(HX_RESP_NONCE.upper(), "")
         if not (ver and resp_ts and resp_nonce_b64):
             raise SecurePayloadError(BAD_REQUEST, "Header response tidak lengkap")
+        try:
+            resp_nonce_seed = decode_nonce_strict(resp_nonce_b64)
+        except ValueError:
+            raise SecurePayloadError(BAD_REQUEST, "Format nonce response tidak valid (harus base64 16 byte)") from None
+        resp_nonce_b64 = b64_encode(resp_nonce_seed)
         if ver != o.version:
             raise SecurePayloadError(BAD_REQUEST, "Versi protokol response tidak didukung")
 

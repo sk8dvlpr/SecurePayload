@@ -45,16 +45,26 @@ final class ResponseBuilder
         $cid = $H[self::upper(SecurePayload::HX_CLIENT_ID)] ?? '';
         $kid = $H[self::upper(SecurePayload::HX_KEY_ID)] ?? '';
         $reqNonceB64 = $H[self::upper(SecurePayload::HX_NONCE)] ?? '';
-        if ($reqNonceB64 === '') {
-            throw new SecurePayloadException('Nonce request tidak ditemukan untuk binding response', SecurePayloadException::BAD_REQUEST);
+        if ($reqNonceB64 === '' || Digest::decodeNonceStrict($reqNonceB64) === null) {
+            throw new SecurePayloadException(
+                'Header X-Nonce request tidak valid (wajib base64 kanonik 16 byte)',
+                SecurePayloadException::BAD_REQUEST
+            );
         }
 
         // Muat kunci response (server memakai keyLoader; fallback ke kunci instance).
         [$hmacRaw, $aeadB64, $ed25519SecretServerB64] = $this->config->resolveResponseKeys($cid, $kid);
 
-        $ver = $this->config->getVersion();
+        $reqVer = $H[self::upper(SecurePayload::HX_SIG_VER)] ?? '';
+        $ver = ($reqVer === '4' && $this->config->getVersion() === '5' && $this->config->getAllowLegacyV4()) ? '4' : $this->config->getVersion();
         $respTs = (string) ($this->config->getClock())();
         $respNonceB64 = ($this->config->getRespNonceGenerator())();
+        if (Digest::decodeNonceStrict($respNonceB64) === null) {
+            throw new SecurePayloadException(
+                'Nonce response base64 tidak valid (wajib 16 byte kanonik)',
+                SecurePayloadException::SERVER_ERROR
+            );
+        }
 
         $headers = [
             SecurePayload::HX_RESP_TIMESTAMP => $respTs,
@@ -75,7 +85,7 @@ final class ResponseBuilder
             if (!is_string($keyRaw) || strlen($keyRaw) !== 32) {
                 throw new SecurePayloadException('Kunci AEAD response tidak valid/tersedia', SecurePayloadException::SERVER_ERROR);
             }
-            $keyRaw = $this->config->deriveSubkey($keyRaw, SecurePayload::KDF_PURPOSE_AEAD_RESP);
+            $keyRaw = $this->config->deriveSubkey($keyRaw, SecurePayload::KDF_PURPOSE_AEAD_RESP, $ver);
             $aeadNonce = Aead::respAeadNonceFrom($respNonceB64, $reqNonceB64);
             $ciphertext = sodium_crypto_aead_xchacha20poly1305_ietf_encrypt(
                 $plain,
@@ -129,7 +139,7 @@ final class ResponseBuilder
                 if (strlen($hmacRaw) < 32) {
                     throw new SecurePayloadException('HMAC Secret response terlalu pendek (minimum 32 karakter)', SecurePayloadException::SERVER_ERROR);
                 }
-                $signKey = $this->config->deriveSubkey($hmacRaw, SecurePayload::KDF_PURPOSE_SIGN_RESP);
+                $signKey = $this->config->deriveSubkey($hmacRaw, SecurePayload::KDF_PURPOSE_SIGN_RESP, $ver);
                 $sigB64 = base64_encode(hash_hmac('sha256', $msg, $signKey, true));
                 $headers[SecurePayload::HX_RESP_SIG_ALG] = SecurePayload::HMAC_ALG;
             }

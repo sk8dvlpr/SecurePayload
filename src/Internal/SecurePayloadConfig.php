@@ -68,6 +68,12 @@ final class SecurePayloadConfig
      */
     private readonly bool $requireReplayStore;
 
+    /** @var bool NET-4/5 Opsi server: izinkan client v4 untuk berkomunikasi dengan server v5.
+     * Default false = server v5 menolak request versi 4 kecuali opsi aktif.
+     * Ketika true, server v5 akan menerima request v4 dengan versi protokol '4' pada header X-Signature-Version.
+     */
+    private readonly bool $allowLegacyV4;
+
     /** @var int Time-to-live untuk replay protection (detik) */
     private readonly int $replayTtl;
 
@@ -172,7 +178,8 @@ final class SecurePayloadConfig
      *   clock?: callable|null,
      *   nonceGenerator?: callable|null,
      *   respNonceGenerator?: callable|null,
-     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null
+     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null,
+     *   allowLegacyV4?: bool
      * } $opts
      * @throws SecurePayloadException Jika konfigurasi tidak valid
      */
@@ -244,6 +251,10 @@ final class SecurePayloadConfig
         // Kompresi payload client — default OFF agar wire
         // protokol v4 & conformance fixtures tetap identik bila tidak diaktifkan.
         $this->compress = !empty($opts['compress']);
+
+        // NET-4/5: izinkan client v4 berkomunikasi dengan server v5.
+        // Default false = server v5 menolak request versi 4 kecuali opsi aktif.
+        $this->allowLegacyV4 = !empty($opts['allowLegacyV4']);
 
         // Skema payload server. Harus array non-kosong bila diset.
         $schema = $opts['payloadSchema'] ?? null;
@@ -359,7 +370,8 @@ final class SecurePayloadConfig
      *   clock?: callable|null,
      *   nonceGenerator?: callable|null,
      *   respNonceGenerator?: callable|null,
-     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null
+     *   httpTransport?: HttpTransportInterface|callable():HttpTransportInterface|null,
+     *   allowLegacyV4?: bool
      * } $opts
      */
     public static function fromOptions(#[\SensitiveParameter] array $opts): self
@@ -488,6 +500,12 @@ final class SecurePayloadConfig
     public function getGcProbability(): int
     {
         return $this->gcProbability;
+    }
+
+    /** Apakah client v4 diizinkan berbicara dengan server v5 (default false). */
+    public function getAllowLegacyV4(): bool
+    {
+        return $this->allowLegacyV4;
     }
 
     /** Apakah kunci 'debug' disertakan pada hasil verify()/verifyResponse() yang gagal (default true). */
@@ -742,13 +760,21 @@ final class SecurePayloadConfig
     /**
      * Terapkan derivasi subkey HKDF bila opsi `deriveKeys` aktif; jika tidak,
      * kembalikan material apa adanya (kompatibel dengan perilaku lama).
+     *
+     * @param string $material Master key atau material asal.
+     * @param string $purpose Contoh: 'KDF_PURPOSE_SIGN_REQ', 'KDF_PURPOSE_AEAD_REQ', dll.
+     * @param string|null $version Versi protokol yang digunakan untuk menurunkan subkey.
+     *                           Jika null, gunakan $this->version (default '5').
+     *                           Gunakan versi request header (misal '4') saat verifikasi
+     *                           request v4 atas server v5 dengan allowLegacyV4=true.
      */
-    public function deriveSubkey(string $material, string $purpose): string
+    public function deriveSubkey(string $material, string $purpose, ?string $version = null): string
     {
         if (!$this->deriveKeys) {
             return $material;
         }
-        return Hkdf::deriveKey($material, $purpose . '|v' . $this->version);
+        $ver = $version ?? $this->version;
+        return Hkdf::deriveKey($material, $purpose . '|v' . $ver);
     }
 
     public function ensureSodium(): void

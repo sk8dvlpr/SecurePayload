@@ -12,7 +12,9 @@ final class PrimitiveVectorsTest extends TestCase
     {
         $data = FixtureLoader::loadFile(FixtureLoader::root() . '/primitive/normalize-path.json');
         foreach ($data['cases'] as $case) {
-            $this->assertSame($case['expected'], SecurePayload::normalizePath($case['input']));
+            // Pass explicit version '3' so v3 legacy normalizePath is exercised.
+            // v5 normalizePath uses rawurldecode + stack-based .. resolution.
+            $this->assertSame($case['expected'], SecurePayload::normalizePath($case['input'], '3'));
         }
     }
 
@@ -51,12 +53,14 @@ final class PrimitiveVectorsTest extends TestCase
 
     public function testAeadNonceRequestVector(): void
     {
-        $data = FixtureLoader::loadFile(FixtureLoader::root() . '/primitive/aead-nonce-request.json');
+        // Explicitly use v3 fixture since formula changed in v5
+        $data = FixtureLoader::loadFile(FixtureLoader::root('v3') . '/primitive/aead-nonce-request.json');
         $nonce = SecurePayload::aeadNonceFrom(
             $data['input']['nonce_b64'],
             $data['input']['method'],
             $data['input']['path'],
-            $data['input']['query_string']
+            $data['input']['query_string'],
+            '3'  // explicit version
         );
         $this->assertSame($data['expected']['nonce_hex'], bin2hex($nonce));
     }

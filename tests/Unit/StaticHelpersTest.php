@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace SecurePayload\Tests\Unit;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use SecurePayload\Protocol\Digest;
 use SecurePayload\SecurePayload;
 
 final class StaticHelpersTest extends TestCase
@@ -123,11 +125,47 @@ final class StaticHelpersTest extends TestCase
         $this->assertSame(24, strlen($decoded));
     }
 
-    // [COV-07f2] aeadNonceFrom dengan invalid base64
+    // [COV-07f2] aeadNonceFrom dengan invalid base64 harus menolak (tanpa fallback zero)
     public function testAeadNonceFrom_InvalidBase64(): void
     {
-        // base64_decode('!!!', true) returns false, falls back to null bytes
-        $nonce = SecurePayload::aeadNonceFrom('!!!', 'POST', '/a', '');
-        $this->assertSame(24, strlen($nonce));
+        $this->expectException(InvalidArgumentException::class);
+        SecurePayload::aeadNonceFrom('!!!', 'POST', '/a', '');
+    }
+
+    public function testRespAeadNonceFrom_InvalidBase64(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        SecurePayload::respAeadNonceFrom('not-a-16-byte-nonce', base64_encode(str_repeat("\x01", 16)));
+    }
+
+    public function testDecodeNonceStrict_CanonicalValidAndVariantsRejected(): void
+    {
+        $raw = str_repeat("\xab", 16);
+        $canonical = base64_encode($raw);
+        $this->assertSame(24, strlen($canonical));
+        $this->assertSame($raw, Digest::decodeNonceStrict($canonical));
+
+        $variants = [
+            'tanpa padding' => rtrim($canonical, '='),
+            'spasi di tengah' => substr($canonical, 0, 10) . ' ' . substr($canonical, 10),
+            'tab' => substr($canonical, 0, 10) . "\t" . substr($canonical, 10),
+            'newline' => substr($canonical, 0, 10) . "\n" . substr($canonical, 10),
+            'padding diubah' => substr($canonical, 0, 22) . '= ',
+            'panjang 15 byte' => base64_encode(str_repeat("\xab", 15)),
+            'panjang 17 byte' => base64_encode(str_repeat("\xab", 17)),
+            'kosong' => '',
+        ];
+        foreach ($variants as $label => $variant) {
+            $this->assertNull(Digest::decodeNonceStrict($variant), "Varian nonce '$label' harus ditolak.");
+        }
+
+        // Pad bits non-kanonik: byte terakhir 0xab punya 2 bit sisa; ubah bit
+        // setelah bit data karakter base64 terakhir ke nilai lain (decode sama).
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        $lastIdx = strpos($alphabet, $canonical[21]);
+        $this->assertIsInt($lastIdx);
+        $padBitVariant = substr($canonical, 0, 21) . $alphabet[$lastIdx + 1] . '==';
+        $this->assertNotSame($canonical, $padBitVariant);
+        $this->assertNull(Digest::decodeNonceStrict($padBitVariant));
     }
 }

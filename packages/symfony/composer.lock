@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7b8dae8e82adc791e8a364f19098a2f7",
+    "content-hash": "bac6a3617b97e8ebf751eaa2f5b76422",
     "packages": [
         {
             "name": "psr/container",
@@ -161,11 +161,11 @@
         },
         {
             "name": "sk8dvlpr/securepayload",
-            "version": "3.2.1",
+            "version": "4.0.0",
             "dist": {
                 "type": "path",
                 "url": "../..",
-                "reference": "6637b91f05d7376d31f5b4eb59158e19af56998b"
+                "reference": "c801096cb972ba327ca76fea7fe8c27d261be44e"
             },
             "require": {
                 "ext-hash": "*",
@@ -240,7 +240,7 @@
                     "name": "sk8dvlpr"
                 }
             ],
-            "description": "Unified client+server security helper for HMAC and AEAD (XChaCha20-Poly1305) with nonce/replay protection and canonical signing. Native PHP 8+, framework-agnostic.",
+            "description": "Unified client+server security helper for HMAC and AEAD (XChaCha20-Poly1305) with nonce/replay protection and canonical signing. Native PHP 8.3+, framework-agnostic.",
             "transport-options": {
                 "symlink": true,
                 "relative": true

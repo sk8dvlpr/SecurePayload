@@ -3,7 +3,9 @@ package conformance_test
 import (
 	"encoding/hex"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sk8dvlpr/securepayload-go/securepayload"
@@ -11,193 +13,278 @@ import (
 	"github.com/sk8dvlpr/securepayload-go/testutil"
 )
 
+var fixtureVersions = []string{"v3", "v4", "v5"}
+
+func fixturePath(version, subpath string) string {
+	return filepath.Join(testutil.FixturesRootFor(version), subpath)
+}
+
+func hasFixture(version, subpath string) bool {
+	_, err := os.Stat(fixturePath(version, subpath))
+	return err == nil
+}
+
 func TestPrimitiveNormalizePath(t *testing.T) {
-	var vector struct {
-		Cases []struct {
-			Input    string `json:"input"`
-			Expected string `json:"expected"`
-		} `json:"cases"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "normalize-path.json"), &vector); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range vector.Cases {
-		if got := spcrypto.NormalizePath(c.Input); got != c.Expected {
-			t.Fatalf("normalizePath(%q) = %q, want %q", c.Input, got, c.Expected)
+	for _, version := range fixtureVersions {
+		if !hasFixture(version, "primitive/normalize-path.json") {
+			continue
 		}
+		t.Run(version, func(t *testing.T) {
+			var vector struct {
+				Cases []struct {
+					Input    string `json:"input"`
+					Expected string `json:"expected"`
+				} `json:"cases"`
+			}
+			if err := testutil.LoadJSON(fixturePath(version, "primitive/normalize-path.json"), &vector); err != nil {
+				t.Fatal(err)
+			}
+			ver := strings.TrimPrefix(version, "v")
+			for _, c := range vector.Cases {
+				if got := spcrypto.NormalizePath(c.Input, ver); got != c.Expected {
+					t.Fatalf("normalizePath(%q) = %q, want %q", c.Input, got, c.Expected)
+				}
+			}
+		})
 	}
 }
 
 func TestPrimitiveCanonicalQuery(t *testing.T) {
-	var vector struct {
-		Cases []struct {
-			Input    json.RawMessage `json:"input"`
-			Expected string          `json:"expected"`
-		} `json:"cases"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "canonical-query.json"), &vector); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range vector.Cases {
-		var input map[string]interface{}
-		if len(c.Input) > 0 && c.Input[0] == '[' {
-			if string(c.Input) != "[]" {
-				t.Fatalf("unexpected array input: %s", c.Input)
+	for _, version := range fixtureVersions {
+		if !hasFixture(version, "primitive/canonical-query.json") {
+			continue
+		}
+		t.Run(version, func(t *testing.T) {
+			var vector struct {
+				Cases []struct {
+					Input    json.RawMessage `json:"input"`
+					Expected string          `json:"expected"`
+				} `json:"cases"`
 			}
-			input = map[string]interface{}{}
-		} else if err := json.Unmarshal(c.Input, &input); err != nil {
-			t.Fatal(err)
-		}
-		if got := spcrypto.CanonicalQuery(input); got != c.Expected {
-			t.Fatalf("canonicalQuery(%v) = %q, want %q", input, got, c.Expected)
-		}
+			if err := testutil.LoadJSON(fixturePath(version, "primitive/canonical-query.json"), &vector); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range vector.Cases {
+				var input map[string]interface{}
+				if len(c.Input) > 0 && c.Input[0] == '[' {
+					if string(c.Input) != "[]" {
+						t.Fatalf("unexpected array input: %s", c.Input)
+					}
+					input = map[string]interface{}{}
+				} else if err := json.Unmarshal(c.Input, &input); err != nil {
+					t.Fatal(err)
+				}
+				if got := spcrypto.CanonicalQuery(input); got != c.Expected {
+					t.Fatalf("canonicalQuery(%v) = %q, want %q", input, got, c.Expected)
+				}
+			}
+		})
 	}
 }
 
 func TestPrimitiveBodyDigest(t *testing.T) {
-	var vector struct {
-		Input struct {
-			JSON string `json:"json"`
-		} `json:"input"`
-		Expected struct {
-			DigestB64 string `json:"digest_b64"`
-		} `json:"expected"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "body-digest.json"), &vector); err != nil {
-		t.Fatal(err)
-	}
-	if got := spcrypto.BodyDigestB64(vector.Input.JSON); got != vector.Expected.DigestB64 {
-		t.Fatalf("bodyDigest = %q, want %q", got, vector.Expected.DigestB64)
+	for _, version := range fixtureVersions {
+		if !hasFixture(version, "primitive/body-digest.json") {
+			continue
+		}
+		t.Run(version, func(t *testing.T) {
+			var vector struct {
+				Input struct {
+					JSON string `json:"json"`
+				} `json:"input"`
+				Expected struct {
+					DigestB64 string `json:"digest_b64"`
+				} `json:"expected"`
+			}
+			if err := testutil.LoadJSON(fixturePath(version, "primitive/body-digest.json"), &vector); err != nil {
+				t.Fatal(err)
+			}
+			if got := spcrypto.BodyDigestB64(vector.Input.JSON); got != vector.Expected.DigestB64 {
+				t.Fatalf("bodyDigest = %q, want %q", got, vector.Expected.DigestB64)
+			}
+		})
 	}
 }
 
 func TestPrimitiveMessagesAndNonces(t *testing.T) {
-	var hmacVec struct {
-		Input struct {
-			Version       string                 `json:"version"`
-			ClientID      string                 `json:"clientId"`
-			KeyID         string                 `json:"keyId"`
-			Timestamp     string                 `json:"timestamp"`
-			NonceB64      string                 `json:"nonce_b64"`
-			Method        string                 `json:"method"`
-			Path          string                 `json:"path"`
-			Query         map[string]interface{} `json:"query"`
-			BodyDigestB64 string                 `json:"body_digest_b64"`
-		} `json:"input"`
-		Expected struct {
-			Message string `json:"message"`
-		} `json:"expected"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "hmac-message.json"), &hmacVec); err != nil {
-		t.Fatal(err)
-	}
-	q := spcrypto.CanonicalQuery(hmacVec.Input.Query)
-	got := spcrypto.HMACMessage(hmacVec.Input.Version, hmacVec.Input.ClientID, hmacVec.Input.KeyID,
-		hmacVec.Input.Timestamp, hmacVec.Input.NonceB64, hmacVec.Input.Method, hmacVec.Input.Path, q, hmacVec.Input.BodyDigestB64)
-	if got != hmacVec.Expected.Message {
-		t.Fatalf("hmacMessage mismatch:\n%q\nvs\n%q", got, hmacVec.Expected.Message)
-	}
+	for _, version := range fixtureVersions {
+		if !hasFixture(version, "primitive/hmac-message.json") {
+			continue
+		}
+		t.Run(version, func(t *testing.T) {
+			ver := strings.TrimPrefix(version, "v")
+			var hmacVec struct {
+				Input struct {
+					Version       string                 `json:"version"`
+					ClientID      string                 `json:"clientId"`
+					KeyID         string                 `json:"keyId"`
+					Timestamp     string                 `json:"timestamp"`
+					NonceB64      string                 `json:"nonce_b64"`
+					Method        string                 `json:"method"`
+					Path          string                 `json:"path"`
+					Query         map[string]interface{} `json:"query"`
+					BodyDigestB64 string                 `json:"body_digest_b64"`
+				} `json:"input"`
+				Expected struct {
+					Message string `json:"message"`
+				} `json:"expected"`
+			}
+			if err := testutil.LoadJSON(fixturePath(version, "primitive/hmac-message.json"), &hmacVec); err != nil {
+				t.Fatal(err)
+			}
+			q := spcrypto.CanonicalQuery(hmacVec.Input.Query)
+			got := spcrypto.HMACMessage(hmacVec.Input.Version, hmacVec.Input.ClientID, hmacVec.Input.KeyID,
+				hmacVec.Input.Timestamp, hmacVec.Input.NonceB64, hmacVec.Input.Method, hmacVec.Input.Path, q, hmacVec.Input.BodyDigestB64)
+			if got != hmacVec.Expected.Message {
+				t.Fatalf("hmacMessage mismatch:\n%q\nvs\n%q", got, hmacVec.Expected.Message)
+			}
 
-	var respVec struct {
-		Input struct {
-			Version       string `json:"version"`
-			ReqNonceB64   string `json:"req_nonce_b64"`
-			RespTimestamp string `json:"resp_timestamp"`
-			RespNonceB64  string `json:"resp_nonce_b64"`
-			BodyDigestB64 string `json:"body_digest_b64"`
-		} `json:"input"`
-		Expected struct {
-			Message string `json:"message"`
-		} `json:"expected"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "resp-message.json"), &respVec); err != nil {
-		t.Fatal(err)
-	}
-	gotResp := spcrypto.RespMessage(respVec.Input.Version, respVec.Input.ReqNonceB64, respVec.Input.RespTimestamp,
-		respVec.Input.RespNonceB64, respVec.Input.BodyDigestB64)
-	if gotResp != respVec.Expected.Message {
-		t.Fatalf("respMessage mismatch")
-	}
+			if hasFixture(version, "primitive/resp-message.json") {
+				var respVec struct {
+					Input struct {
+						Version       string `json:"version"`
+						ReqNonceB64   string `json:"req_nonce_b64"`
+						RespTimestamp string `json:"resp_timestamp"`
+						RespNonceB64  string `json:"resp_nonce_b64"`
+						BodyDigestB64 string `json:"body_digest_b64"`
+					} `json:"input"`
+					Expected struct {
+						Message string `json:"message"`
+					} `json:"expected"`
+				}
+				if err := testutil.LoadJSON(fixturePath(version, "primitive/resp-message.json"), &respVec); err != nil {
+					t.Fatal(err)
+				}
+				gotResp := spcrypto.RespMessage(respVec.Input.Version, respVec.Input.ReqNonceB64, respVec.Input.RespTimestamp,
+					respVec.Input.RespNonceB64, respVec.Input.BodyDigestB64)
+				if gotResp != respVec.Expected.Message {
+					t.Fatalf("respMessage mismatch")
+				}
+			}
 
-	var nonceReq struct {
-		Input struct {
-			NonceB64    string `json:"nonce_b64"`
-			Method      string `json:"method"`
-			Path        string `json:"path"`
-			QueryString string `json:"query_string"`
-		} `json:"input"`
-		Expected struct {
-			NonceHex string `json:"nonce_hex"`
-		} `json:"expected"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "aead-nonce-request.json"), &nonceReq); err != nil {
-		t.Fatal(err)
-	}
-	nonce := spcrypto.AeadNonceFrom(nonceReq.Input.NonceB64, nonceReq.Input.Method, nonceReq.Input.Path, nonceReq.Input.QueryString)
-	if hex.EncodeToString(nonce) != nonceReq.Expected.NonceHex {
-		t.Fatalf("aead nonce req: got %s want %s", hex.EncodeToString(nonce), nonceReq.Expected.NonceHex)
-	}
+			if hasFixture(version, "primitive/aead-nonce-request.json") {
+				var nonceReq struct {
+					Input struct {
+						NonceB64    string `json:"nonce_b64"`
+						Method      string `json:"method"`
+						Path        string `json:"path"`
+						QueryString string `json:"query_string"`
+					} `json:"input"`
+					Expected struct {
+						NonceHex string `json:"nonce_hex"`
+					} `json:"expected"`
+				}
+				if err := testutil.LoadJSON(fixturePath(version, "primitive/aead-nonce-request.json"), &nonceReq); err != nil {
+					t.Fatal(err)
+				}
+				nonce := spcrypto.AeadNonceFrom(nonceReq.Input.NonceB64, nonceReq.Input.Method, nonceReq.Input.Path, nonceReq.Input.QueryString, ver)
+				if hex.EncodeToString(nonce) != nonceReq.Expected.NonceHex {
+					t.Fatalf("aead nonce req: got %s want %s", hex.EncodeToString(nonce), nonceReq.Expected.NonceHex)
+				}
+			}
 
-	var nonceResp struct {
-		Input struct {
-			RespNonceB64 string `json:"resp_nonce_b64"`
-			ReqNonceB64  string `json:"req_nonce_b64"`
-		} `json:"input"`
-		Expected struct {
-			NonceHex string `json:"nonce_hex"`
-		} `json:"expected"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "resp-aead-nonce.json"), &nonceResp); err != nil {
-		t.Fatal(err)
-	}
-	rn := spcrypto.RespAeadNonceFrom(nonceResp.Input.RespNonceB64, nonceResp.Input.ReqNonceB64)
-	if hex.EncodeToString(rn) != nonceResp.Expected.NonceHex {
-		t.Fatalf("resp aead nonce: got %s want %s", hex.EncodeToString(rn), nonceResp.Expected.NonceHex)
+			if hasFixture(version, "primitive/resp-aead-nonce.json") {
+				var nonceResp struct {
+					Input struct {
+						RespNonceB64 string `json:"resp_nonce_b64"`
+						ReqNonceB64  string `json:"req_nonce_b64"`
+					} `json:"input"`
+					Expected struct {
+						NonceHex string `json:"nonce_hex"`
+					} `json:"expected"`
+				}
+				if err := testutil.LoadJSON(fixturePath(version, "primitive/resp-aead-nonce.json"), &nonceResp); err != nil {
+					t.Fatal(err)
+				}
+				rn := spcrypto.RespAeadNonceFrom(nonceResp.Input.RespNonceB64, nonceResp.Input.ReqNonceB64)
+				if hex.EncodeToString(rn) != nonceResp.Expected.NonceHex {
+					t.Fatalf("resp aead nonce: got %s want %s", hex.EncodeToString(rn), nonceResp.Expected.NonceHex)
+				}
+			}
+		})
 	}
 }
 
 func TestPrimitiveAADAndHKDF(t *testing.T) {
-	var aadVec struct {
-		Input struct {
-			Version      string            `json:"version"`
-			Timestamp    string            `json:"timestamp"`
-			BoundHeaders map[string]string `json:"bound_headers"`
-		} `json:"input"`
-		Expected struct {
-			AAD string `json:"aad"`
-		} `json:"expected"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "aead-aad-request.json"), &aadVec); err != nil {
-		t.Fatal(err)
-	}
-	if got := spcrypto.BuildRequestAeadAad(aadVec.Input.Version, aadVec.Input.Timestamp, aadVec.Input.BoundHeaders); got != aadVec.Expected.AAD {
-		t.Fatalf("aad mismatch: %q vs %q", got, aadVec.Expected.AAD)
-	}
+	for _, version := range fixtureVersions {
+		if !hasFixture(version, "primitive/aead-aad-request.json") {
+			continue
+		}
+		t.Run(version, func(t *testing.T) {
+			var aadVec struct {
+				Input struct {
+					Version      string            `json:"version"`
+					Timestamp    string            `json:"timestamp"`
+					BoundHeaders map[string]string `json:"bound_headers"`
+					ClientID     string            `json:"client_id"`
+					KeyID        string            `json:"key_id"`
+					Method       string            `json:"method"`
+					Path         string            `json:"path"`
+					QueryString  string            `json:"query_string"`
+				} `json:"input"`
+				Expected struct {
+					AAD string `json:"aad"`
+				} `json:"expected"`
+			}
+			if err := testutil.LoadJSON(fixturePath(version, "primitive/aead-aad-request.json"), &aadVec); err != nil {
+				t.Fatal(err)
+			}
+			got := spcrypto.BuildRequestAeadAad(
+				aadVec.Input.Version,
+				aadVec.Input.Timestamp,
+				aadVec.Input.BoundHeaders,
+				aadVec.Input.ClientID,
+				aadVec.Input.KeyID,
+				aadVec.Input.Method,
+				aadVec.Input.Path,
+				aadVec.Input.QueryString,
+			)
+			if got != aadVec.Expected.AAD {
+				t.Fatalf("aad mismatch: %q vs %q", got, aadVec.Expected.AAD)
+			}
 
-	var hkdfVec struct {
-		Cases []struct {
-			Master      string `json:"master"`
-			Purpose     string `json:"purpose"`
-			ExpectedHex string `json:"expected_hex"`
-		} `json:"cases"`
-	}
-	if err := testutil.LoadJSON(filepath.Join(testutil.FixturesRoot(), "primitive", "hkdf-derive.json"), &hkdfVec); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range hkdfVec.Cases {
-		purpose := c.Purpose
-		if idx := len(purpose); idx > 0 {
-			for i, ch := range c.Purpose {
-				if ch == '|' {
-					purpose = c.Purpose[:i]
-					break
+			if hasFixture(version, "primitive/resp-aead-aad.json") {
+				var respAAD struct {
+					Input struct {
+						Version       string `json:"version"`
+						ReqNonceB64   string `json:"req_nonce_b64"`
+						RespTimestamp string `json:"resp_timestamp"`
+					} `json:"input"`
+					Expected struct {
+						AAD string `json:"aad"`
+					} `json:"expected"`
+				}
+				if err := testutil.LoadJSON(fixturePath(version, "primitive/resp-aead-aad.json"), &respAAD); err != nil {
+					t.Fatal(err)
+				}
+				if got := spcrypto.BuildResponseAeadAad(respAAD.Input.Version, respAAD.Input.ReqNonceB64, respAAD.Input.RespTimestamp); got != respAAD.Expected.AAD {
+					t.Fatalf("resp aad mismatch: %q vs %q", got, respAAD.Expected.AAD)
 				}
 			}
-		}
-		out := spcrypto.DeriveSubkey([]byte(c.Master), purpose, "3", true)
-		if hex.EncodeToString(out) != c.ExpectedHex {
-			t.Fatalf("hkdf %s: got %s want %s", c.Purpose, hex.EncodeToString(out), c.ExpectedHex)
-		}
+
+			var hkdfVec struct {
+				Cases []struct {
+					Master      string `json:"master"`
+					Purpose     string `json:"purpose"`
+					ExpectedHex string `json:"expected_hex"`
+				} `json:"cases"`
+			}
+			if err := testutil.LoadJSON(fixturePath(version, "primitive/hkdf-derive.json"), &hkdfVec); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range hkdfVec.Cases {
+				parts := strings.SplitN(c.Purpose, "|", 2)
+				purpose := parts[0]
+				ver := strings.TrimPrefix(version, "v")
+				if len(parts) == 2 && strings.HasPrefix(parts[1], "v") {
+					ver = strings.TrimPrefix(parts[1], "v")
+				}
+				out := spcrypto.DeriveSubkey([]byte(c.Master), purpose, ver, true)
+				if hex.EncodeToString(out) != c.ExpectedHex {
+					t.Fatalf("hkdf %s: got %s want %s", c.Purpose, hex.EncodeToString(out), c.ExpectedHex)
+				}
+			}
+		})
 	}
 }
 

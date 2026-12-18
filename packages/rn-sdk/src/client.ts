@@ -21,6 +21,7 @@ import {
   bodyDigestB64,
   buildRequestAeadAad,
   canonicalQuery,
+  decodeNonceStrict,
   deriveSubkey,
   hmacMessage,
   normalizePath,
@@ -34,8 +35,8 @@ export { SecurePayloadError };
 export type { Mode, SignAlg, SecurePayloadClientOptions, VerifyResult } from './types';
 
 const BAD_REQUEST = 400;
-/** Default mengikuti protokol v4. */
-const DEFAULT_VERSION = '4';
+/** Default mengikuti protokol v5. */
+export const DEFAULT_VERSION = '5';
 
 function jsonEncode(v: unknown): string {
   return JSON.stringify(v);
@@ -157,11 +158,17 @@ export class SecurePayloadClient {
 
     const m = method.toUpperCase();
     const { path, qObj } = parseUrlParts(url);
-    const p = normalizePath(path || '/');
+    const ver = this.version;
+    const rawPath = path || '/';
+    const p = normalizePath(rawPath, ver);
     const qStr = canonicalQuery(qObj);
     const ts = String(this.clock());
-    const nonceB64 = this.nonceGenerator();
-    const ver = this.version;
+    const nonceRaw = this.nonceGenerator();
+    const nonceSeed = decodeNonceStrict(nonceRaw);
+    if (!nonceSeed) {
+      throw new SecurePayloadError(BAD_REQUEST, 'Format nonce tidak valid (harus base64 16 byte)');
+    }
+    const nonceB64 = b64Encode(nonceSeed);
 
     // Header dasar yang selalu ada. Header tambahan digabung lebih dahulu agar
     // header keamanan tidak bisa ditimpa oleh caller.
@@ -186,8 +193,8 @@ export class SecurePayloadClient {
       if (!rawKey || rawKey.length !== 32) throw new SecurePayloadError(BAD_REQUEST, 'AEAD key tidak valid');
 
       const key = deriveSubkey(rawKey, KDF_PURPOSE_AEAD_REQ, ver, this.deriveKeys);
-      const nonce = aeadNonceFrom(nonceB64, m, p, qStr);
-      const aad = buildRequestAeadAad(ver, ts, bound);
+      const nonce = aeadNonceFrom(nonceB64, m, rawPath, qStr, ver);
+      const aad = buildRequestAeadAad(ver, ts, bound, this.clientId, this.keyId, m, p, qStr);
       const ct = new XChaCha20Poly1305(new Uint8Array(key)).seal(new Uint8Array(nonce), utf8ToBytes(plain), utf8ToBytes(aad));
 
       headers['X-AEAD-Algorithm'] = AEAD_ALG;

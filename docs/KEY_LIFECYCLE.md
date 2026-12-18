@@ -40,7 +40,7 @@ $klm = new KeyLifecycleManager($pdo, [
     'useDestroyAfter' => true,
     // WAJIB SAMA dengan config saat payload asli diverifikasi (lihat decryptArchivedLog):
     'deriveKeys'      => false,
-    'version'         => '4',
+    'version'         => '5',
     'bindHeaders'     => [],
 ], LocalKms::fromEnv());                  // KMS wajib hanya bila baris kunci memakai wrapped key
 ```

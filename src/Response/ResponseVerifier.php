@@ -32,8 +32,11 @@ final class ResponseVerifier
      */
     public function verifyResponseOrThrow(array $headers, #[SensitiveParameter] string $rawBody, string $reqNonceB64): array
     {
-        if ($reqNonceB64 === '') {
-            throw new SecurePayloadException('Nonce request asal wajib diisi untuk verifikasi response', SecurePayloadException::BAD_REQUEST);
+        if ($reqNonceB64 === '' || Digest::decodeNonceStrict($reqNonceB64) === null) {
+            throw new SecurePayloadException(
+                'Nonce request asal tidak valid (wajib base64 kanonik 16 byte)',
+                SecurePayloadException::BAD_REQUEST
+            );
         }
 
         $H = [];
@@ -50,6 +53,12 @@ final class ResponseVerifier
 
         if ($ver === '' || $respTs === '' || $respNonceB64 === '') {
             throw new SecurePayloadException('Header response tidak lengkap', SecurePayloadException::BAD_REQUEST);
+        }
+        if (Digest::decodeNonceStrict($respNonceB64) === null) {
+            throw new SecurePayloadException(
+                'Header X-Resp-Nonce tidak valid (wajib base64 kanonik 16 byte)',
+                SecurePayloadException::BAD_REQUEST
+            );
         }
         if ($ver !== $this->config->getVersion()) {
             throw new SecurePayloadException('Versi protokol response tidak didukung', SecurePayloadException::BAD_REQUEST, ['terima' => $ver, 'ekspektasi' => $this->config->getVersion()]);
@@ -150,7 +159,7 @@ final class ResponseVerifier
                 throw new SecurePayloadException('Integritas Body Digest response gagal', SecurePayloadException::UNPROCESSABLE);
             }
 
-            $msg = Messages::respMessage($this->config->getVersion(), $reqNonceB64, $respTs, $respNonceB64, $calcDig);
+            $msg = Messages::respMessage($ver, $reqNonceB64, $respTs, $respNonceB64, $calcDig);
 
             if ($this->config->getSignAlg() === SecurePayload::SIGN_ALG_HYBRID) {
                 $this->config->ensureSodium();

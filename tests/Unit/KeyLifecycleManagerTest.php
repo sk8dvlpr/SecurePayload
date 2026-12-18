@@ -294,6 +294,41 @@ final class KeyLifecycleManagerTest extends TestCase
         }
     }
 
+    public function testDecryptArchivedLog_NonCanonicalNonce_ThrowsBadRequest(): void
+    {
+        $aeadB64 = base64_encode(random_bytes(32));
+        $req = $this->buildEncryptedRequest($aeadB64);
+        $this->insertKey(['aead_key_b64' => $aeadB64]);
+        $archive = $this->makeArchive($req);
+        $archive['headers'][SecurePayload::HX_NONCE] = rtrim(
+            (string) $archive['headers'][SecurePayload::HX_NONCE],
+            '='
+        );
+
+        try {
+            $this->manager()->decryptArchivedLog($archive);
+            $this->fail('Nonce arsip non-kanonik harus ditolak');
+        } catch (SecurePayloadException $e) {
+            $this->assertSame(SecurePayloadException::BAD_REQUEST, $e->getCode());
+        }
+    }
+
+    public function testDecryptArchivedLog_DisallowedVersion_ThrowsBadRequest(): void
+    {
+        $aeadB64 = base64_encode(random_bytes(32));
+        $req = $this->buildEncryptedRequest($aeadB64);
+        $this->insertKey(['aead_key_b64' => $aeadB64]);
+        $archive = $this->makeArchive($req);
+        $archive['headers'][SecurePayload::HX_SIG_VER] = '9';
+
+        try {
+            $this->manager()->decryptArchivedLog($archive);
+            $this->fail('Versi arsip di luar whitelist harus ditolak');
+        } catch (SecurePayloadException $e) {
+            $this->assertSame(SecurePayloadException::BAD_REQUEST, $e->getCode());
+        }
+    }
+
     public function testDecryptArchivedLog_Destroyed_ThrowsStandaloneKeyDestroyed(): void
     {
         $aeadB64 = base64_encode(random_bytes(32));

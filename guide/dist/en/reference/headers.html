@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Security Headers · SecurePayload</title>
-  <meta name="description" content="Guide to Security Headers in SecurePayload v3.2.0." />
+  <meta name="description" content="Guide to Security Headers in SecurePayload v4.0.0." />
   <meta name="sp-asset-base" content="../../assets/" />
   <link rel="canonical" href="https://sk8dvlpr.github.io/securepayload/en/reference/headers.html" />
   <link rel="alternate" hreflang="en" href="https://sk8dvlpr.github.io/securepayload/en/reference/headers.html" />
   <link rel="alternate" hreflang="id" href="https://sk8dvlpr.github.io/securepayload/id/reference/headers.html" />
   <link rel="alternate" hreflang="x-default" href="https://sk8dvlpr.github.io/securepayload/en/reference/headers.html" />
   <meta property="og:title" content="Security Headers · SecurePayload" />
-  <meta property="og:description" content="Guide to Security Headers in SecurePayload v3.2.0." />
+  <meta property="og:description" content="Guide to Security Headers in SecurePayload v4.0.0." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://sk8dvlpr.github.io/securepayload/en/reference/headers.html" />
   <link rel="icon" href="../../assets/logo/v4-a-shield-code-icon.svg" type="image/svg+xml" />
@@ -40,7 +40,7 @@
         <button type="button" data-theme-set="dark">Dark</button>
         <button type="button" data-theme-set="auto">Auto</button>
       </div>
-      <span class="badge">v3.2.0</span>
+      <span class="badge">v4.0.0</span>
       <a class="top-link" href="https://github.com/sk8dvlpr/SecurePayload" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -113,7 +113,7 @@
     </aside>
     <main id="main" class="site-main">
       <article class="prose">
-        <p>Short reference from actual code.</p><h2 id="table">Security Headers</h2><div class="table-wrap"><table><thead><tr><th>Name</th><th>Value</th><th>Notes</th></tr></thead><tbody><tr><td><code>X-Client-Id</code></td><td>Client identity</td><td>Required</td></tr><tr><td><code>X-Key-Id</code></td><td>Key version</td><td>Required</td></tr><tr><td><code>X-Timestamp</code></td><td>Send time</td><td>Freshness</td></tr><tr><td><code>X-Nonce</code></td><td>One-time ticket</td><td>Replay</td></tr><tr><td><code>X-Signature*</code></td><td>Seal</td><td>Integrity</td></tr><tr><td><code>X-Canonical-Request</code></td><td>Debug hint</td><td>Do not trust</td></tr><tr><td><code>X-AEAD-*</code></td><td>Locked envelope</td><td>aead/both</td></tr><tr><td><code>X-Resp-*</code></td><td>Response seal</td><td>Two-way</td></tr></tbody></table></div>
+        <p>Short reference from actual code.</p><h2 id="table">Security Headers</h2><div class="table-wrap"><table><thead><tr><th>Name</th><th>Value</th><th>Notes</th></tr></thead><tbody><tr><td><code>X-Client-Id</code></td><td>Client identity</td><td>Required</td></tr><tr><td><code>X-Key-Id</code></td><td>Key version</td><td>Required</td></tr><tr><td><code>X-Timestamp</code></td><td>Send time</td><td>Freshness</td></tr><tr><td><code>X-Nonce</code></td><td>One-time ticket; canonical 16-byte base64 (24 chars, ==)</td><td>Replay</td></tr><tr><td><code>X-Signature*</code></td><td>Seal</td><td>Integrity</td></tr><tr><td><code>X-Canonical-Request</code></td><td>Debug hint</td><td>Do not trust</td></tr><tr><td><code>X-AEAD-*</code></td><td>Locked envelope</td><td>aead/both</td></tr><tr><td><code>X-Resp-*</code></td><td>Response seal</td><td>Two-way</td></tr></tbody></table></div>
       </article>
       <nav class="page-nav" aria-label="Pagination">
         <a href="../reference/options.html">Previous: Constructor Options</a>

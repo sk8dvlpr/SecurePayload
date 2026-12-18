@@ -44,7 +44,7 @@ describe('verifySecurePayload (express)', () => {
       keyId: 'k1',
       hmacSecretRaw: keys.hmacSecret,
       clock: () => 1_700_000_000,
-      nonceGenerator: () => Buffer.from('nonce1234567890').toString('base64'),
+      nonceGenerator: () => Buffer.from('nonce12345678901').toString('base64'),
     });
     const server = new SecurePayloadNode({
       mode: 'hmac',

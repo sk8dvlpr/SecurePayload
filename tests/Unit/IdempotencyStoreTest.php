@@ -5,6 +5,7 @@ namespace SecurePayload\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 use Psr\SimpleCache\CacheInterface;
+use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Idempotency\ArrayIdempotencyStore;
 use SecurePayload\Idempotency\Psr16IdempotencyStore;
 
@@ -16,28 +17,59 @@ final class IdempotencyStoreTest extends TestCase
     /** Fake PSR-16 array cache sederhana. */
     private function cache(): CacheInterface
     {
-        return new class implements CacheInterface {
+        return $this->configurableCache();
+    }
+
+    /**
+     * Fake PSR-16 yang bisa gagal pada get()/set() atau mengembalikan false.
+     */
+    private function configurableCache(bool $throwGet = false, bool $throwSet = false, bool $setResult = true): CacheInterface
+    {
+        return new class($throwGet, $throwSet, $setResult) implements CacheInterface {
             /** @var array<string,mixed> */
             public array $data = [];
+            public bool $setCalled = false;
+
+            public function __construct(
+                private readonly bool $throwGet,
+                private readonly bool $throwSet,
+                private readonly bool $setResult,
+            ) {
+            }
+
             public function get(string $key, mixed $default = null): mixed
             {
+                if ($this->throwGet) {
+                    throw new \RuntimeException('Cache backend get error simulated');
+                }
                 return $this->data[$key] ?? $default;
             }
+
             public function set(string $key, mixed $value, null|int|\DateInterval $ttl = null): bool
             {
+                $this->setCalled = true;
+                if ($this->throwSet) {
+                    throw new \RuntimeException('Cache backend set error simulated');
+                }
+                if (!$this->setResult) {
+                    return false;
+                }
                 $this->data[$key] = $value;
                 return true;
             }
+
             public function delete(string $key): bool
             {
                 unset($this->data[$key]);
                 return true;
             }
+
             public function clear(): bool
             {
                 $this->data = [];
                 return true;
             }
+
             /** @return iterable<string,mixed> */
             public function getMultiple(iterable $keys, mixed $default = null): iterable
             {
@@ -47,6 +79,7 @@ final class IdempotencyStoreTest extends TestCase
                 }
                 return $out;
             }
+
             public function setMultiple(iterable $values, null|int|\DateInterval $ttl = null): bool
             {
                 foreach ($values as $k => $v) {
@@ -54,6 +87,7 @@ final class IdempotencyStoreTest extends TestCase
                 }
                 return true;
             }
+
             public function deleteMultiple(iterable $keys): bool
             {
                 foreach ($keys as $k) {
@@ -61,6 +95,7 @@ final class IdempotencyStoreTest extends TestCase
                 }
                 return true;
             }
+
             public function has(string $key): bool
             {
                 return array_key_exists($key, $this->data);
@@ -142,7 +177,62 @@ final class IdempotencyStoreTest extends TestCase
         $cache = $this->cache();
         $cache->set('sp-idem-rusak', 'string-korup');
         $store = new Psr16IdempotencyStore($cache);
-        $this->assertNull($store->get('rusak'), 'Nilai korup/non-array harus fail-closed sebagai miss.');
+        $this->assertNull($store->get('rusak'), 'Nilai korup/non-array harus dianggap miss.');
+    }
+
+    public function testPsr16DefaultFailClosedSaatGetError(): void
+    {
+        $store = new Psr16IdempotencyStore($this->configurableCache(throwGet: true));
+        try {
+            $store->get('some-key');
+            $this->fail('Harus melempar SecurePayloadException');
+        } catch (SecurePayloadException $e) {
+            $this->assertSame(SecurePayloadException::SERVER_ERROR, $e->getCode());
+            $this->assertStringNotContainsString('Cache backend get error simulated', $e->getMessage());
+        }
+    }
+
+    public function testPsr16FailOpenGetMengembalikanNull(): void
+    {
+        $store = new Psr16IdempotencyStore($this->configurableCache(throwGet: true), failClosed: false);
+        $this->assertNull($store->get('some-key'));
+    }
+
+    public function testPsr16DefaultFailClosedSaatSetError(): void
+    {
+        $store = new Psr16IdempotencyStore($this->configurableCache(throwSet: true));
+        try {
+            $store->set('some-key', ['test' => true], 3600);
+            $this->fail('Harus melempar SecurePayloadException');
+        } catch (SecurePayloadException $e) {
+            $this->assertSame(SecurePayloadException::SERVER_ERROR, $e->getCode());
+            $this->assertStringNotContainsString('Cache backend set error simulated', $e->getMessage());
+        }
+    }
+
+    public function testPsr16FailOpenSetMenelanError(): void
+    {
+        $cache = $this->configurableCache(throwSet: true);
+        $store = new Psr16IdempotencyStore($cache, failClosed: false);
+        $store->set('some-key', ['test' => true], 3600);
+
+        $this->assertTrue($cache->setCalled, 'Backend set() harus tetap dipanggil.');
+        $this->assertFalse($cache->has('sp-idem-some-key'));
+    }
+
+    public function testPsr16DefaultFailClosedSaatSetMengembalikanFalse(): void
+    {
+        $store = new Psr16IdempotencyStore($this->configurableCache(setResult: false));
+        $this->expectException(SecurePayloadException::class);
+        $store->set('some-key', ['test' => true], 3600);
+    }
+
+    public function testPsr16FailOpenSaatSetMengembalikanFalse(): void
+    {
+        $cache = $this->configurableCache(setResult: false);
+        $store = new Psr16IdempotencyStore($cache, failClosed: false);
+        $store->set('some-key', ['test' => true], 3600);
+        $this->assertTrue($cache->setCalled);
     }
 
     public function testRetryKeduaMengembalikanHasilTersimpan(): void

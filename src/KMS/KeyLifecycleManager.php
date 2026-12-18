@@ -10,6 +10,7 @@ use SecurePayload\Exceptions\KeyDestroyedException;
 use SecurePayload\Exceptions\SecurePayloadException;
 use SecurePayload\Protocol\Aead;
 use SecurePayload\Protocol\Canonical;
+use SecurePayload\Protocol\Digest;
 use SecurePayload\Protocol\Hkdf;
 use SecurePayload\SecurePayload;
 
@@ -295,15 +296,17 @@ final class KeyLifecycleManager
      *  3. status revoked    -> SecurePayloadException UNAUTHORIZED.
      *  4. status retiring dengan grace habis (now > valid_until, atau valid_until NULL
      *     — selaras isKeyLoadable() DbKeyProvider) -> UNAUTHORIZED.
-     *  5. Material AEAD: aead_key_b64 dipakai apa adanya; jika kosong, unwrap wrapped_b64
-     *     via KMS dengan AAD context identik DbKeyProvider. Tanpa keduanya (mode hmac) ->
-     *     BAD_REQUEST "arsip mode hmac tidak memiliki ciphertext".
-     *  6. Nonce direkonstruksi dari X-Nonce arsip + method/path/query ARSIP (server-derived;
-     *     header X-Canonical-Request sengaja TIDAK dipercaya — security invariant).
-     *  7. Kunci final = master dari baris DB lalu HKDF subkey bila opsi deriveKeys aktif
-     *     (asumsi lengkap di docblock kelas).
-     *  8. Ciphertext = field __aead_b64 pada JSON body arsip; AAD dibangun dari versi +
-     *     timestamp header arsip + bindHeaders yang dikonfigurasi (replikasi verifier).
+     *  5. Header arsip dinormalisasi + validasi keberadaan, lalu material AEAD diresolusi:
+     *     aead_key_b64 dipakai apa adanya; jika kosong, unwrap wrapped_b64 via KMS dengan
+     *     AAD context identik DbKeyProvider. Tanpa keduanya (mode hmac) -> BAD_REQUEST
+     *     "arsip mode hmac tidak memiliki ciphertext". Bila deriveKeys aktif, master key
+     *     di-HKDF dengan versi protokol DARI HEADER arsip (v4/v5).
+     *  6. Nonce direkonstruksi dari X-Nonce arsip + method/path/query ARSIP dan versi
+     *     header (server-derived; header X-Canonical-Request sengaja TIDAK dipercaya —
+     *     security invariant).
+     *  7. Ciphertext = field __aead_b64 pada JSON body arsip.
+     *  8. AAD dibangun dari versi + timestamp header arsip + bindHeaders yang dikonfigurasi
+     *     (+ context v5: cid/kid/method/path/query) — replikasi verifier; lalu dekripsi.
      *
      * @param array{client_id:mixed,key_id:mixed,ciphertext:mixed,
      *              headers:mixed,method:mixed,path:mixed,query:mixed} $log
@@ -381,10 +384,7 @@ final class KeyLifecycleManager
             );
         }
 
-        // 5. Material kunci AEAD dari baris.
-        $keyRaw = $this->resolveAeadKeyRaw($row, $cid, $kid);
-
-        // Header arsip dinormalisasi UPPERCASE seperti pada RequestVerifier.
+        // 5. Header arsip dinormalisasi UPPERCASE + material kunci diresolusi (pakai versi header).
         $headers = $this->normalizeHeaders(is_array($log['headers'] ?? null) ? $log['headers'] : []);
         $nonceB64 = $headers[self::upper(SecurePayload::HX_NONCE)] ?? '';
         $ver = $headers[self::upper(SecurePayload::HX_SIG_VER)] ?? '';
@@ -395,17 +395,31 @@ final class KeyLifecycleManager
                 SecurePayloadException::BAD_REQUEST
             );
         }
+        if (Digest::decodeNonceStrict($nonceB64) === null) {
+            throw new SecurePayloadException(
+                'Header X-Nonce arsip tidak valid (wajib base64 kanonik 16 byte).',
+                SecurePayloadException::BAD_REQUEST
+            );
+        }
+        if (!in_array($ver, ['3', '4', '5'], true)) {
+            throw new SecurePayloadException(
+                "Versi protokol arsip tidak didukung ('{$ver}').",
+                SecurePayloadException::BAD_REQUEST
+            );
+        }
+        $keyRaw = $this->resolveAeadKeyRaw($row, $cid, $kid, $ver);
 
-        // 6. Nonce direkonstruksi dari konteks request ARSIP (server-derived).
+        // 6. Nonce direkonstruksi dari konteks request ARSIP (server-derived) + versi header.
         $methodRaw = $log['method'] ?? '';
         $method = strtoupper(is_scalar($methodRaw) ? (string) $methodRaw : '');
         $pathRaw = $log['path'] ?? '';
         $pathStr = is_scalar($pathRaw) ? (string) $pathRaw : '';
-        $path = Canonical::normalizePath($pathStr !== '' ? $pathStr : '/');
+        $rawPath = $pathStr !== '' ? $pathStr : '/';
+        $path = Canonical::normalizePath($rawPath, $ver);
         $qStr = $this->canonicalQueryString($log['query'] ?? []);
-        $nonceCalc = Aead::aeadNonceFrom($nonceB64, $method, $path, $qStr);
+        $nonceCalc = Aead::aeadNonceFrom($nonceB64, $method, $rawPath, $qStr, $ver);
 
-        // 8. Ciphertext dari rawBody arsip (struktur JSON __aead_b64 persis RequestVerifier).
+        // 7. Ciphertext dari rawBody arsip (struktur JSON __aead_b64 persis RequestVerifier).
         $cipherRaw = $log['ciphertext'] ?? '';
         $rawBody = is_scalar($cipherRaw) ? (string) $cipherRaw : '';
         if ($rawBody === '') {
@@ -427,12 +441,12 @@ final class KeyLifecycleManager
             throw new SecurePayloadException('Ekstensi sodium diperlukan untuk dekripsi arsip AEAD.', SecurePayloadException::SERVER_ERROR);
         }
 
-        // AAD: replikasi persis verifier — versi + timestamp dari HEADER arsip, plus
-        // header terikat (bindHeaders) sesuai konfigurasi saat verifikasi asli.
+        // 8. AAD: replikasi persis verifier — versi + timestamp dari HEADER arsip, header
+        //    terikat (bindHeaders), plus context v5 (cid/kid/method/path/query); lalu dekripsi.
         $boundHeaders = $this->collectBoundHeaders($headers);
         $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(
             $ct,
-            Aead::buildRequestAeadAad($ver, $tsStr, $boundHeaders),
+            Aead::buildRequestAeadAad($ver, $tsStr, $boundHeaders, $cid, $kid, $method, $path, $qStr),
             $nonceCalc,
             $keyRaw
         );
@@ -523,7 +537,7 @@ final class KeyLifecycleManager
      *
      * @param array<string,mixed> $row
      */
-    private function resolveAeadKeyRaw(array $row, string $cid, string $kid): string
+    private function resolveAeadKeyRaw(array $row, string $cid, string $kid, string $ver = ''): string
     {
         $aeadB64 = $row[$this->colAeadB64] ?? null;
         $aeadB64 = (is_string($aeadB64) && $aeadB64 !== '') ? $aeadB64 : null;
@@ -577,9 +591,11 @@ final class KeyLifecycleManager
             );
         }
 
-        // 7. Replikasi SecurePayloadConfig::deriveSubkey() — no-op bila deriveKeys nonaktif.
+        // Replikasi SecurePayloadConfig::deriveSubkey() — no-op bila deriveKeys nonaktif.
+        // Versi diambil dari header arsip (v4/v5) agar subkey cocok dengan saat verifikasi asli.
         if ($this->deriveKeys) {
-            $keyRaw = Hkdf::deriveKey($keyRaw, SecurePayload::KDF_PURPOSE_AEAD_REQ . '|v' . $this->version);
+            $keyVersion = $ver === '' ? $this->version : $ver;
+            $keyRaw = Hkdf::deriveKey($keyRaw, SecurePayload::KDF_PURPOSE_AEAD_REQ . '|v' . $keyVersion);
         }
         return $keyRaw;
     }
